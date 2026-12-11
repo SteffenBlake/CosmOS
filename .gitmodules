@@ -1,0 +1,6 @@
+[submodule "wiki"]
+	path = wiki
+	url = https://github.com/SteffenBlake/CosmOS.wiki.git
+[submodule "upstream/pennyos"]
+	path = upstream/pennyos
+	url = https://github.com/planet-community/pennyos

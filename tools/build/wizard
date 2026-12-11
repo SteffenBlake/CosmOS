@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd /work
+mkdir -p out/wizard .artifacts/nuget/packages
+export NUGET_PACKAGES=/work/.artifacts/nuget/packages
+# Keep image release labels separate from MSBuild package versions.
+env -u VERSION dotnet publish src/Setup/CosmosSetup.csproj -c Release -r linux-arm64 --self-contained true \
+  -p:RestoreLockedMode=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o out/wizard

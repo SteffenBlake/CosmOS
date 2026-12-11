@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd /work
+python3 tools/build/validate.py "out/CosmOS-${VERSION:-dev}-arm64.img"

@@ -1,0 +1,14 @@
+[Unit]
+Description=CosmOS internal Wi-Fi initialization
+Requires=cosmos-wmt.service
+After=cosmos-wmt.service
+Before=NetworkManager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/cosmos-wifi-init wifi
+TimeoutStartSec=90
+
+[Install]
+WantedBy=multi-user.target

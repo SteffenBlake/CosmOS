@@ -1,0 +1,6 @@
+---
+- name: Install file navigation tools and native sorter build dependencies
+  ansible.builtin.apt:
+    name: [git, ripgrep, fd-find, make, gcc, libc6-dev, lazygit, wl-clipboard]
+    state: present
+    install_recommends: false

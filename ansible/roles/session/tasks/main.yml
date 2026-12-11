@@ -1,0 +1,129 @@
+---
+- name: Install session and configuration commands
+  ansible.builtin.copy:
+    src: '{{ cosmos_repo }}/bin/{{ item }}'
+    dest: '/usr/local/bin/{{ item }}'
+    remote_src: true
+    mode: '0755'
+  loop:
+    - cosmos
+    - cosmos-session
+    - cosmos-desktop
+    - cosmos-terminal
+
+- name: Check whether first-boot setup is pending
+  ansible.builtin.stat:
+    path: /var/lib/cosmos/first-boot-pending
+  register: first_boot_pending
+
+- name: Install the pending first-boot launcher
+  ansible.builtin.copy:
+    src: '{{ cosmos_repo }}/bin/cosmos-first-boot'
+    dest: /usr/local/bin/cosmos-first-boot
+    remote_src: true
+    mode: '0755'
+  when: first_boot_pending.stat.exists
+
+- name: Keep the completed first-boot wrapper removed
+  ansible.builtin.file:
+    path: /usr/local/bin/cosmos-first-boot
+    state: absent
+  when: not first_boot_pending.stat.exists
+
+- name: Install the provisioning entry point
+  ansible.builtin.copy:
+    src: '{{ cosmos_repo }}/bin/cosmos-apply'
+    dest: /usr/local/libexec/cosmos-apply
+    remote_src: true
+    mode: '0755'
+
+- name: Install repository configuration links
+  ansible.builtin.command:
+    argv: >-
+      {{ ['stow', '--stow', '--verbose=1', '--dir=' + cosmos_stow_directory, '--target=' + cosmos_home]
+         + (['kitty'] if cosmos_chroot | bool else ['kitty', 'nvim']) }}
+  register: stow_result
+  changed_when: stow_result.stderr | length > 0
+
+- name: Own user configuration
+  ansible.builtin.file:
+    path: '{{ cosmos_home }}/.config'
+    owner: '{{ cosmos_user }}'
+    group: '{{ cosmos_user }}'
+    recurse: true
+
+- name: Install the local login session launcher
+  ansible.builtin.copy:
+    src: cosmos-session.sh
+    dest: /etc/profile.d/cosmos-session.sh
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Read account password aging before enabling automatic login
+  ansible.builtin.command:
+    argv: [getent, shadow, '{{ cosmos_user }}']
+  register: login_account
+  changed_when: false
+  no_log: true
+  when: auto_login | bool
+
+- name: Require the initial password change before automatic login
+  ansible.builtin.assert:
+    that: login_account.stdout.split(':')[2] != '0'
+    fail_msg: Change the expired password with passwd before enabling automatic login.
+  when: auto_login | bool
+
+- name: Create the local login service configuration directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/getty@tty1.service.d
+    state: directory
+    mode: '0755'
+
+- name: Enable automatic login when selected
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/getty@tty1.service.d/autologin.conf
+    mode: '0644'
+    content: |
+      [Service]
+      ExecStart=
+      ExecStart=-/sbin/agetty --autologin {{ cosmos_user }} --noclear %I $TERM
+  when: auto_login | bool
+
+- name: Require normal login when automatic login is disabled
+  ansible.builtin.file:
+    path: /etc/systemd/system/getty@tty1.service.d/autologin.conf
+    state: absent
+  when: not auto_login | bool
+
+- name: Unmask the local login service
+  ansible.builtin.systemd_service:
+    name: getty@tty1.service
+    masked: false
+
+- name: Enable the local login service
+  ansible.builtin.systemd_service:
+    name: getty@tty1.service
+    enabled: true
+    daemon_reload: '{{ not cosmos_chroot | bool }}'
+
+- name: Authorize passwordless CosmOS provisioning
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/cosmos
+    mode: '0440'
+    validate: /usr/sbin/visudo -cf %s
+    content: "{{ cosmos_user }} ALL=(root) NOPASSWD: /usr/local/libexec/cosmos-apply\n"
+
+- name: Install the active local user's shutdown and reboot permissions
+  ansible.builtin.template:
+    src: 50-cosmos-power.rules.j2
+    dest: /etc/polkit-1/rules.d/50-cosmos-power.rules
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Enable NetworkManager for Wi-Fi configuration
+  ansible.builtin.systemd_service:
+    name: NetworkManager.service
+    enabled: true
+    state: "{{ omit if cosmos_chroot | bool else 'started' }}"

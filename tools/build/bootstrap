@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd /work
+rootfs_dir=/work/build/rootfs
+snapshot=$(python3 -c 'import json; print(json.load(open("sources.lock.json"))["debian_snapshot"])')
+mirror="http://snapshot.debian.org/archive/debian/$snapshot/"
+if [[ -e ${rootfs_dir}/.cosmos-bootstrap-complete ]]; then
+  touch "${rootfs_dir}/.cosmos-bootstrap-complete"
+  exit 0
+fi
+if [[ -d ${rootfs_dir} && -n $(ls -A "${rootfs_dir}") ]]; then
+  echo 'Incomplete rootfs exists; inspect it before retrying.' >&2
+  exit 1
+fi
+mmdebstrap --mode=root --architectures=arm64 --variant=minbase \
+  --aptopt='Acquire::Check-Valid-Until "false"' --aptopt='Acquire::Retries "5"' \
+  --include=ca-certificates,systemd-sysv,udev,kmod,dbus,git,ansible-core,tzdata,locales,e2fsprogs \
+  trixie "${rootfs_dir}" "$mirror"
+touch "${rootfs_dir}/.cosmos-bootstrap-complete"

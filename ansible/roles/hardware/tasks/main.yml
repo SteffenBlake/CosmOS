@@ -1,0 +1,108 @@
+---
+- name: Install the Japanese Cosmo keyboard mapping
+  ansible.builtin.copy:
+    src: '{{ cosmos_repo }}/upstream/pennyos/tools/rootfs/files/xkb/cosmo'
+    dest: /usr/share/X11/xkb/symbols/cosmos
+    remote_src: true
+    mode: '0644'
+  register: cosmos_keyboard_symbols
+
+- name: Install charger and backlight device rules
+  ansible.builtin.copy:
+    src: '{{ cosmos_repo }}/upstream/pennyos/tools/rootfs/files/{{ item }}'
+    dest: '/etc/udev/rules.d/{{ item }}'
+    remote_src: true
+    mode: '0644'
+  loop:
+    - 90-pennyos-backlight.rules
+    - 91-pennyos-charger.rules
+
+- name: Install the charger setup helper
+  ansible.builtin.copy:
+    src: '{{ cosmos_repo }}/upstream/pennyos/tools/rootfs/files/penny-charge-setup'
+    dest: /usr/local/bin/penny-charge-setup
+    remote_src: true
+    mode: '0755'
+
+- name: Create system configuration directories
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: directory
+    mode: '0755'
+  loop:
+    - /etc/systemd/logind.conf.d
+    - /etc/systemd/system.conf.d
+    - /etc/modprobe.d
+    - /etc/modules-load.d
+
+- name: Configure power-key and lid handling
+  ansible.builtin.copy:
+    dest: /etc/systemd/logind.conf.d/10-cosmos.conf
+    mode: '0644'
+    content: |
+      [Login]
+      HandlePowerKey=ignore
+      HandleLidSwitch=ignore
+
+- name: Have systemd take over the bootloader watchdog
+  ansible.builtin.copy:
+    dest: /etc/systemd/system.conf.d/10-watchdog.conf
+    mode: '0644'
+    content: |
+      [Manager]
+      RuntimeWatchdogSec=25
+
+- name: Preserve the display driver load order
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/cosmos-display.conf
+    mode: '0644'
+    content: |
+      blacklist pwm_mtk_disp
+      softdep panel_planet_nt36672 pre: mediatek_drm
+
+- name: Configure the internal Linux root mount
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: '^\S+\s+/\s+'
+    line: 'PARTLABEL=linux / ext4 defaults,noatime,errors=remount-ro 0 1'
+    create: true
+    mode: '0644'
+
+- name: Create the USB serial console service override directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/serial-getty@ttyGS0.service.d
+    state: directory
+    mode: '0755'
+
+- name: Open the physical USB serial port as a root debug console
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/serial-getty@ttyGS0.service.d/debug-console.conf
+    mode: '0644'
+    content: |
+      [Service]
+      ExecStart=
+      ExecStart=-/sbin/agetty --autologin root --noclear --keep-baud 115200,57600,38400,9600 - vt220
+
+- name: Install the internal Wi-Fi initialization helper
+  ansible.builtin.copy:
+    src: '{{ cosmos_repo }}/bin/cosmos-wifi-init'
+    dest: /usr/local/bin/cosmos-wifi-init
+    remote_src: true
+    mode: '0755'
+
+- name: Install the radio firmware acquisition helper
+  ansible.builtin.copy:
+    src: '{{ cosmos_repo }}/bin/cosmos-radio-firmware'
+    dest: /usr/local/libexec/cosmos-radio-firmware
+    remote_src: true
+    mode: '0755'
+
+- name: Install radio startup services
+  ansible.builtin.copy:
+    src: '{{ cosmos_repo }}/system/services/{{ item }}'
+    dest: '/etc/systemd/system/{{ item }}'
+    remote_src: true
+    mode: '0644'
+  loop:
+    - cosmos-wmt.service
+    - cosmos-wifi.service

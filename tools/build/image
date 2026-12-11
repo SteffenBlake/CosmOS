@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd /work
+payload=/work/out/installer/cosmo-customos-installer
+busybox=/work/build/rootfs/usr/bin/busybox
+rm -rf "$payload"
+mkdir -p "$payload"
+install -m644 out/cosmos-boot.img "$payload/cosmos-boot.img"
+install -m755 "$busybox" "$payload/busybox"
+install -m755 installer/list_installers.sh installer/install.sh installer/filesystem.sh "$payload/"
+install -m755 out/filesystem-tools/e2fsck out/filesystem-tools/resize2fs "$payload/"
+split -b 1024M -d -a 3 out/cosmos-rootfs.img "$payload/rootfs.part."
+python3 - <<'PY'
+import hashlib
+import json
+import shlex
+from pathlib import Path
+
+payload = Path('out/installer/cosmo-customos-installer')
+
+
+def digest(path):
+    with path.open('rb') as source:
+        return hashlib.file_digest(source, 'sha256').hexdigest()
+
+
+with (payload / 'payloads.sha256').open('w') as checksums:
+    payload_files = [
+        payload / 'cosmos-boot.img',
+        payload / 'e2fsck',
+        payload / 'resize2fs',
+        *sorted(payload.glob('rootfs.part.*')),
+    ]
+    for path in payload_files:
+        checksums.write(digest(path) + '  ' + path.name + '\n')
+
+identity = json.loads(Path('.artifacts/device/identity.json').read_text())
+rootfs = Path('out/cosmos-rootfs.img')
+boot = payload / 'cosmos-boot.img'
+metadata = {
+    'EXPECTED_DTBO': digest(Path('.artifacts/device/dtbo.img')),
+    'EXPECTED_BUILD': shlex.quote(identity['android_build']),
+    'ROOTFS_MIB': str(rootfs.stat().st_size // 1048576),
+    'ROOTFS_SHA256': digest(rootfs),
+    'BOOT_BYTES': str(boot.stat().st_size),
+    'BOOT_SHA256': digest(boot),
+}
+(payload / 'device.conf').write_text(''.join(f'{key}={value}\n' for key, value in metadata.items()))
+PY
+version=${VERSION:-dev}
+if ! [[ $version =~ ^[A-Za-z0-9._-]+$ ]]; then
+  echo 'Invalid VERSION' >&2
+  exit 1
+fi
+image="out/CosmOS-$version-arm64.img"
+payload_mib=$(du -sm out/installer | cut -f1)
+# Reserve space for partition/FAT metadata and filesystem slack.
+installer_headroom_mib=128
+alignment_mib=64
+required_mib=$((payload_mib + installer_headroom_mib))
+image_size_mib=$(((required_mib + alignment_mib - 1) / alignment_mib * alignment_mib))
+truncate -s 0 "$image"
+truncate -s "${image_size_mib}M" "$image"
+printf 'label: dos\nstart=2048,type=c\n' | sfdisk "$image"
+offset=$((2048 * 512))
+mkfs.fat --offset 2048 -F 32 -n COSMOS "$image"
+mcopy -s -i "$image@@$offset" out/installer/cosmo-customos-installer ::/
+python3 tools/build/validate.py "$image"

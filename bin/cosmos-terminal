@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ -e /var/lib/cosmos/first-boot-pending ]]; then
+  if /usr/local/bin/cosmos-first-boot; then
+    exit 0
+  fi
+  exec /bin/bash
+fi
+if [[ -r "$HOME/.config/cosmos/environment" ]]; then
+  set -a
+  source "$HOME/.config/cosmos/environment"
+  set +a
+fi
+cd "$HOME"
+nvim
+exec /bin/bash

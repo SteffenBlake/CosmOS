@@ -1,0 +1,93 @@
+---
+- name: Read pinned application sources
+  ansible.builtin.set_fact:
+    app_sources: "{{ lookup('file', cosmos_repo + '/sources.lock.json') | from_json }}"
+
+- name: Create application cache
+  ansible.builtin.file:
+    path: /var/cache/cosmos
+    state: directory
+    mode: '0755'
+
+- name: Install enabled Debian applications and dependencies
+  ansible.builtin.apt:
+    name: >-
+      {{
+        (['aerc'] if enable_email | bool else [])
+        + (['hledger', 'python3-venv', 'python3-pip'] if enable_budgeting | bool else [])
+        + (['unzip'] if enable_reader | bool else [])
+        + (['golang-go', 'git', 'build-essential', 'pkg-config', 'libasound2-dev', 'libopus-dev']
+           if enable_discord | bool else [])
+      }}
+    state: present
+    install_recommends: false
+  when: enable_email | bool or enable_budgeting | bool or enable_reader | bool or enable_discord | bool
+
+- name: Download pinned ARM64 calculator package
+  ansible.builtin.get_url:
+    url: '{{ app_sources.numbat.url }}'
+    dest: '/var/cache/cosmos/numbat-{{ app_sources.numbat.version }}-arm64.deb'
+    checksum: 'sha256:{{ app_sources.numbat.sha256 }}'
+    mode: '0644'
+  when: enable_calculator | bool
+
+- name: Install calculator
+  ansible.builtin.apt:
+    deb: '/var/cache/cosmos/numbat-{{ app_sources.numbat.version }}-arm64.deb'
+  when: enable_calculator | bool
+
+- name: Create isolated application environment directory
+  ansible.builtin.file:
+    path: /opt/cosmos
+    state: directory
+    mode: '0755'
+  when: enable_budgeting | bool
+
+- name: Install pinned budgeting interface in its own environment
+  ansible.builtin.pip:
+    name: 'hledger-textual=={{ app_sources.hledger_textual.version }}'
+    virtualenv: /opt/cosmos/hledger-textual
+    virtualenv_command: /usr/bin/python3 -m venv
+  when: enable_budgeting | bool
+
+- name: Expose budgeting executable
+  ansible.builtin.file:
+    src: /opt/cosmos/hledger-textual/bin/hledger-textual
+    dest: /usr/local/bin/hledger-textual
+    state: link
+  when: enable_budgeting | bool
+
+- name: Fetch pinned Discord client
+  ansible.builtin.git:
+    repo: '{{ app_sources.discordo.url }}'
+    version: '{{ app_sources.discordo.commit }}'
+    dest: /var/cache/cosmos/discordo
+  register: discord_source
+  when: enable_discord | bool
+
+- name: Check Discord executable
+  ansible.builtin.stat:
+    path: /usr/local/bin/discordo
+  register: discord_binary
+  when: enable_discord | bool
+
+- name: Build pinned Discord client
+  ansible.builtin.command:
+    argv: [go, build, -mod=readonly, -trimpath, -o, /usr/local/bin/discordo, .]
+    chdir: /var/cache/cosmos/discordo
+  environment:
+    GOTOOLCHAIN: '{{ app_sources.discordo.go_toolchain }}'
+  when: enable_discord | bool and (discord_source.changed or not discord_binary.stat.exists)
+
+- name: Render application feature flags
+  ansible.builtin.copy:
+    dest: '{{ cosmos_home }}/.config/cosmos/environment'
+    owner: '{{ cosmos_user }}'
+    group: '{{ cosmos_user }}'
+    mode: '0600'
+    content: |
+      COSMOS_ENABLE_DISCORD={{ '1' if enable_discord | bool else '0' }}
+      COSMOS_ENABLE_EMAIL={{ '1' if enable_email | bool else '0' }}
+      COSMOS_ENABLE_READER={{ '1' if enable_reader | bool else '0' }}
+      COSMOS_ENABLE_BUDGETING={{ '1' if enable_budgeting | bool else '0' }}
+      COSMOS_ENABLE_CALCULATOR={{ '1' if enable_calculator | bool else '0' }}

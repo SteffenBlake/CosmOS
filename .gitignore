@@ -1,0 +1,8 @@
+/build/
+/out/
+/device/
+/src/**/bin/
+/src/**/obj/
+**/__pycache__/
+
+/.artifacts/

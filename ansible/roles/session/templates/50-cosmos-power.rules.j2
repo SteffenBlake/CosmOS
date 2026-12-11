@@ -1,0 +1,9 @@
+polkit.addRule(function(action, subject) {
+    var powerAction = action.id === "org.freedesktop.login1.reboot" ||
+        action.id === "org.freedesktop.login1.reboot-multiple-sessions" ||
+        action.id === "org.freedesktop.login1.power-off" ||
+        action.id === "org.freedesktop.login1.power-off-multiple-sessions";
+    if (powerAction && subject.user === {{ cosmos_user | to_json }} && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});

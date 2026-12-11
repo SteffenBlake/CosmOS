@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+container_image=cosmos-build
+case "${1:-}" in
+  kernel|radio|filesystem-tools|bootstrap|provision|rootfs|boot|image|validate) command=(bash "/work/tools/build/$1") ;;
+  wizard)
+    sdk_digest=6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d
+    container_image="mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:$sdk_digest"
+    command=(bash /work/tools/build/wizard) ;;
+  check) exec python3 tools/build/check-sources.py ;;
+  *)
+    printf '%s\n' \
+      'Expected kernel, radio, filesystem-tools, wizard, bootstrap, provision,' \
+      'rootfs, boot, image, validate, or check.' >&2
+    exit 2
+    ;;
+esac
+container_arguments=(
+  --rm --init
+  --user "$(id -u):$(id -g)"
+  -e HOME=/tmp
+  -e DOTNET_CLI_HOME=/tmp
+  -e "VERSION=${VERSION:-dev}"
+  -v "$PWD:/work"
+  -w /work
+)
+if [[ $1 == provision || $1 == rootfs || $1 == bootstrap ]]; then
+  container_arguments=(
+    --rm --init --privileged
+    -e "VERSION=${VERSION:-dev}"
+    -v "$PWD:/work"
+    -w /work
+  )
+fi
+mkdir -p build
+container_state_directory=$(mktemp -d "$PWD/build/container-XXXXXX")
+cleanup() {
+  status=$?
+  trap - EXIT INT TERM
+  if [[ -s $container_state_directory/id ]]; then
+    docker stop --timeout 10 "$(cat "$container_state_directory/id")" >/dev/null 2>&1 || true
+  fi
+  if [[ -n ${container_process_id:-} ]]; then
+    kill "$container_process_id" 2>/dev/null || true
+    wait "$container_process_id" 2>/dev/null || true
+  fi
+  if [[ -f $container_state_directory/id ]]; then
+    rm "$container_state_directory/id"
+  fi
+  rmdir "$container_state_directory"
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+(
+  docker run --cidfile "$container_state_directory/id" \
+    "${container_arguments[@]}" "$container_image" "${command[@]}" 2>&1 \
+    | python3 -u tools/log-output.py
+) &
+container_process_id=$!
+wait "$container_process_id"

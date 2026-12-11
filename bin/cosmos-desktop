@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# The internal panel is physically portrait; the open clamshell is landscape.
+if ! wlr-randr --output DSI-1 --transform 90 --scale 1.75; then
+  printf 'Could not set the internal display scale; using the compositor default.\n' >&2
+fi
+exec kitty --class CosmOS /usr/local/bin/cosmos-terminal

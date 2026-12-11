@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Install this phone's radio firmware before starting the internal radio.
+set -euo pipefail
+firmware_files=(WIFI_RAM_CODE_6759 ROMv4_be_patch_1_0_hdr.bin ROMv4_be_patch_1_1_hdr.bin WMT_SOC.cfg)
+calibration_path=/opt/pennyos/conn/nvram/WIFI
+
+firmware_is_installed() {
+  local name
+  for name in "${firmware_files[@]}"; do
+    [[ -s /lib/firmware/$name ]] || return 1
+  done
+  [[ -f $calibration_path && $(stat -c %s "$calibration_path") == 1024 ]]
+}
+
+if firmware_is_installed; then
+  echo 'Radio firmware and Wi-Fi calibration are already installed.'
+  exit 0
+fi
+if ! tr '\0' '\n' </sys/firmware/devicetree/base/compatible | grep -qx 'planet,cosmocom'; then
+  echo 'Cannot acquire radio firmware: unsupported board.' >&2
+  exit 1
+fi
+
+echo 'Installing radio firmware and Wi-Fi calibration from this phone.'
+firmware_stage_directory=$(mktemp -d /run/cosmos-radio-XXXXXX)
+unmount_radio_source() {
+  local path=$1
+  if mountpoint -q "$path"; then
+    umount "$path" || return 1
+  fi
+}
+cleanup() {
+  local status=$? path
+  for path in "$firmware_stage_directory/nvdata" "$firmware_stage_directory/vendor"; do
+    unmount_radio_source "$path" || status=1
+  done
+  if ! mountpoint -q "$firmware_stage_directory/nvdata" && ! mountpoint -q "$firmware_stage_directory/vendor"; then
+    rm -rf "$firmware_stage_directory"
+  fi
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+mkdir "$firmware_stage_directory/vendor" "$firmware_stage_directory/nvdata"
+for partition in vendor nvdata; do
+  source_device=/dev/disk/by-partlabel/$partition
+  if ! [[ -b $source_device ]]; then
+    echo "Missing Android partition: $partition" >&2
+    exit 1
+  fi
+  mount -t ext4 -o ro,noload "$source_device" "$firmware_stage_directory/$partition"
+done
+for name in "${firmware_files[@]}"; do
+  if ! [[ -s $firmware_stage_directory/vendor/firmware/$name ]]; then
+    echo "Missing radio firmware: $name" >&2
+    exit 1
+  fi
+done
+source_calibration_path=$firmware_stage_directory/nvdata/APCFG/APRDEB/WIFI
+[[ -f $source_calibration_path && $(stat -c %s "$source_calibration_path") -ge 1024 ]] || {
+  echo 'Device Wi-Fi calibration is missing or truncated.' >&2
+  exit 1
+}
+head -c 1024 "$source_calibration_path" > "$firmware_stage_directory/WIFI"
+install -d /lib/firmware /etc/firmware "$(dirname "$calibration_path")"
+for name in "${firmware_files[@]}"; do
+  install -m644 "$firmware_stage_directory/vendor/firmware/$name" "/lib/firmware/$name"
+done
+install -m600 "$firmware_stage_directory/WIFI" "$calibration_path"
+ln -sfn /lib/firmware/WIFI_RAM_CODE_6759 /etc/firmware/WIFI_RAM_CODE_6759
+echo 'Radio firmware and Wi-Fi calibration installed.'

@@ -1,0 +1,29 @@
+#!/bin/sh
+BB=/bin/busybox
+$BB mount -t proc proc /proc
+$BB mount -t sysfs sys /sys
+$BB mount -t devtmpfs devtmpfs /dev
+fail() {
+  echo "CosmOS: $1" >/dev/console
+  exec $BB sh </dev/console >/dev/console 2>&1
+}
+root=
+attempt=0
+while [ -z "$root" ] && [ "$attempt" -lt 50 ]; do
+  for uevent in /sys/class/block/mmcblk0p*/uevent; do
+    if $BB grep -q '^PARTNAME=linux$' "$uevent"; then
+      [ -z "$root" ] || fail 'More than one internal partition is named linux'
+      root=/dev/$($BB basename "$($BB dirname "$uevent")")
+    fi
+  done
+  attempt=$((attempt + 1))
+  [ -n "$root" ] || $BB sleep 0.2
+done
+[ -n "$root" ] || fail 'No internal linux partition found'
+$BB mkdir -p /sysroot
+$BB mount -t ext4 -o rw,noatime "$root" /sysroot || fail 'Cannot mount Linux filesystem'
+[ -x /sysroot/sbin/init ] || fail 'Linux systemd is missing'
+$BB mount --move /dev /sysroot/dev
+$BB mount --move /sys /sysroot/sys
+$BB mount --move /proc /sysroot/proc
+exec $BB switch_root /sysroot /sbin/init

@@ -1,0 +1,34 @@
+---
+- name: Provision CosmOS
+  hosts: localhost
+  gather_facts: false
+  vars:
+    cosmos_chroot: false
+    auto_login: false
+    keyboard_layout: cosmos
+    keyboard_variant: jp
+    hostname: cosmos
+    timezone: Etc/UTC
+    font_size: 12
+    theme: dark
+    enable_discord: true
+    enable_email: true
+    enable_reader: true
+    enable_budgeting: true
+    enable_calculator: true
+    cosmos_account: "{{ lookup('file', '/etc/cosmos/account.json') | from_json }}"
+    cosmos_user: '{{ cosmos_account.username }}'
+    cosmos_home: '/home/{{ cosmos_user }}'
+    cosmos_repo: '{{ cosmos_home }}/CosmOS'
+    cosmos_stow_directory: '{{ cosmos_repo }}/stow'
+  roles:
+    - base
+    - role: codex
+      when: not cosmos_chroot | bool
+    - hardware
+    - preferences
+    - role: navigation
+      when: not cosmos_chroot | bool
+    - role: applications
+      when: not cosmos_chroot | bool
+    - session

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source /etc/cosmos/account.env
+repo=${COSMOS_REPO:-$COSMOS_HOME/CosmOS}
+case "${1:-}" in
+  version) cat /etc/cosmos-release ;;
+  reboot) exec systemctl --no-ask-password reboot ;;
+  shutdown) exec systemctl --no-ask-password poweroff ;;
+  config) shift; exec /usr/local/libexec/cosmos-setup "$@" ;;
+  edit) exec nvim "$repo" ;;
+  apply)
+    shift
+    password_file="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/cosmos/password"
+    if [[ -f "$password_file" ]]; then
+      if sudo -n /usr/local/libexec/cosmos-apply "$@" --password-stdin < "$password_file"; then
+        rm -f "$password_file"
+      else
+        exit $?
+      fi
+    else
+      exec sudo -n /usr/local/libexec/cosmos-apply "$@"
+    fi
+    ;;
+  *) echo 'Commands: cosmos version | config | edit | apply | reboot | shutdown' >&2; exit 2 ;;
+esac

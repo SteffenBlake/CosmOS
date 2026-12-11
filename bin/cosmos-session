@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source /etc/default/keyboard
+export XKB_DEFAULT_LAYOUT="$XKBLAYOUT"
+export XKB_DEFAULT_VARIANT="${XKBVARIANT:-}"
+export XKB_DEFAULT_MODEL="${XKBMODEL:-pc105}"
+export XKB_DEFAULT_OPTIONS="${XKBOPTIONS:-}"
+export XDG_CURRENT_DESKTOP=Cage
+export DOTNET_BUNDLE_EXTRACT_BASE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/cosmos/dotnet"
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/cosmos"
+mkdir -p "$state_dir"
+log="$state_dir/session.log"
+export DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus"
+if cage -s -- /usr/local/bin/cosmos-desktop 2>&1 | tee "$log"; then
+  status=0
+else
+  status=$?
+fi
+# Restore console input before opening the fallback shell.
+stty sane || true
+export TERM=linux
+exit_message='\nGraphical session ended (status %s). Debug shell opened.\nLog: %s\nRun cosmos-session to retry.\n'
+printf "$exit_message" "$status" "$log"
+exec /bin/bash

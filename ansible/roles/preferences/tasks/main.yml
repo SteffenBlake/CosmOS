@@ -1,0 +1,139 @@
+---
+- name: Validate preferences
+  ansible.builtin.assert:
+    that:
+      - hostname is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+      - timezone is match('^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$')
+      - font_size | float >= 8
+      - font_size | float <= 24
+      - theme in ['dark', 'light']
+
+- name: Check timezone exists
+  ansible.builtin.stat:
+    path: '/usr/share/zoneinfo/{{ timezone }}'
+  register: timezone_file
+
+- name: Require an installed timezone
+  ansible.builtin.assert:
+    that: timezone_file.stat.exists
+
+- name: Set hostname on disk
+  ansible.builtin.copy:
+    content: "{{ hostname }}\n"
+    dest: /etc/hostname
+    mode: '0644'
+  when: cosmos_chroot | bool
+
+- name: Set the running system hostname
+  ansible.builtin.hostname:
+    name: '{{ hostname }}'
+    use: systemd
+  when: not cosmos_chroot | bool
+
+- name: Ensure localhost resolves
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^127\.0\.0\.1\s'
+    line: '127.0.0.1 localhost'
+    create: true
+    mode: '0644'
+
+- name: Set local hostname resolution
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^127\.0\.1\.1\s'
+    line: '127.0.1.1 {{ hostname }}'
+    create: true
+    mode: '0644'
+
+- name: Set timezone
+  ansible.builtin.file:
+    src: '/usr/share/zoneinfo/{{ timezone }}'
+    dest: /etc/localtime
+    state: link
+    force: true
+
+- name: Create preference directory
+  ansible.builtin.file:
+    path: '{{ cosmos_home }}/.config/cosmos'
+    state: directory
+    owner: '{{ cosmos_user }}'
+    group: '{{ cosmos_user }}'
+    mode: '0700'
+
+- name: Render display preferences outside Stow packages
+  ansible.builtin.copy:
+    dest: '{{ cosmos_home }}/.config/cosmos/kitty.conf'
+    owner: '{{ cosmos_user }}'
+    group: '{{ cosmos_user }}'
+    mode: '0600'
+    content: |
+      font_size {{ font_size | float }}
+      foreground {{ '#d8dee9' if theme == 'dark' else '#202020' }}
+      background {{ '#151820' if theme == 'dark' else '#f5f5f5' }}
+
+- name: Render Neovim display preferences
+  ansible.builtin.copy:
+    dest: '{{ cosmos_home }}/.config/cosmos/preferences.lua'
+    owner: '{{ cosmos_user }}'
+    group: '{{ cosmos_user }}'
+    mode: '0600'
+    content: |
+      return { background = "{{ theme }}" }
+  when: not cosmos_chroot | bool
+
+
+- name: Validate keyboard selection
+  ansible.builtin.assert:
+    that:
+      - keyboard_layout is match('^[a-z0-9_-]+$')
+      - keyboard_variant is match('^[a-zA-Z0-9_-]*$')
+
+- name: Configure the system keyboard layout
+  ansible.builtin.copy:
+    dest: /etc/default/keyboard
+    mode: '0644'
+    content: |
+      XKBMODEL="pc105"
+      XKBLAYOUT="{{ keyboard_layout }}"
+      XKBVARIANT="{{ keyboard_variant }}"
+      XKBOPTIONS=""
+      BACKSPACE="guess"
+  register: keyboard_configuration
+
+- name: Configure UTF-8 for the text console
+  ansible.builtin.copy:
+    dest: /etc/default/console-setup
+    mode: '0644'
+    content: |
+      CHARMAP="UTF-8"
+  register: console_encoding
+
+- name: Invalidate the console keymap when keyboard symbols change
+  ansible.builtin.file:
+    path: /etc/default/keyboard
+    state: touch
+  when: cosmos_keyboard_symbols.changed
+
+- name: Generate the console keymap for startup
+  ansible.builtin.command:
+    argv: [setupcon, --keyboard-only, --save-only]
+  changed_when: keyboard_configuration.changed or console_encoding.changed or cosmos_keyboard_symbols.changed
+
+- name: Preserve the kernel console font
+  ansible.builtin.systemd_service:
+    name: console-setup.service
+    masked: true
+    enabled: false
+
+- name: Enable the console keyboard layout at boot
+  ansible.builtin.systemd_service:
+    name: keyboard-setup.service
+    enabled: true
+
+- name: Apply the console keymap
+  ansible.builtin.command:
+    argv: [setupcon, --keyboard-only, --force]
+  when:
+    - not cosmos_chroot | bool
+    - keyboard_configuration.changed or console_encoding.changed or cosmos_keyboard_symbols.changed

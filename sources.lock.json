@@ -1,0 +1,39 @@
+{
+  "pennyos": "93b970bc4baf456ad62b0d4f0982159a88c0d833",
+  "kernel": {
+    "url": "https://github.com/affenull2345/linux.git",
+    "commit": "212f7f9c0c5a9c311075bf728e07c52ce943cb76"
+  },
+  "vendor": {
+    "url": "https://github.com/planet-community/android_kernel_planetcom_mt6771",
+    "commit": "5ba79b000e56509dae238a647114ebbe1e32e3a2",
+    "panel_source": "drivers/misc/mediatek/lcm/aeon_nt36672_fhd_dsi_vdo_x600_xinli/aeon_nt36672_fhd_dsi_vdo_x600_xinli.c",
+    "panel_source_sha256": "1b5b354a0f50820cc9280d15929365a1c8e9652ce7b3389b2e619a03352cd171"
+  },
+  "sdk": "11.0.101",
+  "debian_snapshot": "20261208T000000Z",
+  "discordo": {
+    "url": "https://github.com/ayn2op/discordo.git",
+    "commit": "976d7584f1a9db706c4304eba0d2b1782ffc4450",
+    "go_toolchain": "go1.27.0"
+  },
+  "numbat": {
+    "version": "1.24.0",
+    "url": "https://github.com/sharkdp/numbat/releases/download/v1.24.0/numbat_1.24.0_arm64.deb",
+    "sha256": "20ba6e74c47fc69357866575ea61b0eed94150d9d8c07e5493ef4cddc09b356c"
+  },
+  "hledger_textual": {
+    "version": "0.3.7"
+  },
+  "codex": {
+    "version": "0.175.0",
+    "url": "https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-aarch64-unknown-linux-musl.tar.gz",
+    "sha256": "c0a23098ae235cb4336e04fe86a19dc0ffc81bcbcc07f7c1cc5e39dc88e11bad",
+    "binary": "codex-aarch64-unknown-linux-musl"
+  },
+  "e2fsprogs": {
+    "version": "1.47.2",
+    "url": "https://mirrors.edge.kernel.org/pub/linux/kernel/people/tytso/e2fsprogs/v1.47.2/e2fsprogs-1.47.2.tar.xz",
+    "sha256": "08242e64ca0e8194d9c1caad49762b19209a06318199b63ce74ae4ef2d74e63c"
+  }
+}

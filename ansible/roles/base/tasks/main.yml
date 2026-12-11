@@ -1,0 +1,91 @@
+---
+- name: Preserve the kernel font before installing console tools
+  ansible.builtin.file:
+    src: /dev/null
+    dest: /etc/systemd/system/console-setup.service
+    state: link
+    force: true
+
+- name: Install only the boot and setup software
+  ansible.builtin.apt:
+    name:
+      - stow
+      - cage
+      - wlr-randr
+      - kitty
+      - libwayland-cursor0
+      - libwayland-egl1
+      - login
+      - dbus-user-session
+      - libpam-systemd
+      - libgl1-mesa-dri
+      - libegl1
+      - libgles2
+      - libgbm1
+      - xkb-data
+      - console-setup
+      - kbd
+      - fonts-dejavu-core
+      - sudo
+      - curl
+      - python3
+      - python3-yaml
+      - util-linux
+      - network-manager
+      - wpasupplicant
+      - wireless-regdb
+      - kmod
+      - polkitd
+      - libicu76
+      - libssl3t64
+      - busybox-static
+    state: present
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Install post-setup system controls
+  ansible.builtin.apt:
+    name: [alsa-utils, brightnessctl]
+    state: present
+    install_recommends: false
+  when: not cosmos_chroot | bool
+
+- name: Install current stable Neovim
+  ansible.builtin.import_tasks: neovim.yml
+  when: not cosmos_chroot | bool
+
+- name: Create the network configuration group
+  ansible.builtin.group:
+    name: netdev
+    system: true
+
+- name: Create the system user
+  ansible.builtin.user:
+    name: '{{ cosmos_user }}'
+    shell: /bin/bash
+    groups: video,input,render,netdev,sudo
+    append: true
+    create_home: true
+    password: '{{ cosmos_account.password_hash }}'
+    update_password: "{{ 'always' if cosmos_chroot | bool else 'on_create' }}"
+  no_log: true
+
+
+- name: Require a password change for the image's default password
+  ansible.builtin.command:
+    argv: [chage, --lastday, '0', '{{ cosmos_user }}']
+  when: cosmos_chroot | bool and cosmos_account.default_password | bool
+
+- name: Create the bundled symbol font directory
+  ansible.builtin.file:
+    path: /usr/local/share/fonts/cosmos
+    state: directory
+    mode: '0755'
+
+- name: Install pinned Nerd Font Mono symbols
+  ansible.builtin.get_url:
+    url: https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.4.0/patched-fonts/NerdFontsSymbolsOnly/SymbolsNerdFontMono-Regular.ttf
+    dest: /usr/local/share/fonts/cosmos/SymbolsNerdFontMono-Regular.ttf
+    checksum: sha256:f0f624d9b474bea1662cf7e862d44aebe1ae1f6c7f9cb7a0ca5d0e5ac9561c60
+    mode: '0644'

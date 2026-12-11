@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd /work
+if ! test -s out/kernel/release; then
+  echo 'Build the kernel first: make kernel' >&2
+  exit 1
+fi
+if ! test -x out/wizard/cosmos-setup; then
+  echo 'Build the wizard first: make wizard' >&2
+  exit 1
+fi
+rootfs_dir=/work/build/rootfs
+source "${rootfs_dir}/etc/cosmos/account.env"
+install -m755 out/wizard/cosmos-setup "${rootfs_dir}/usr/local/libexec/"
+rm -rf "${rootfs_dir}/lib/modules"
+cp -a out/modules/lib/modules "${rootfs_dir}/lib/"
+bash tools/build/install-radio "$rootfs_dir"
+source_revision=$(git -c safe.directory=/work rev-parse HEAD)
+python3 - "$rootfs_dir/etc/cosmos/repository.json" "$source_revision" <<'PYTHON'
+import json
+from pathlib import Path
+import sys
+
+source = {'url': 'https://github.com/SteffenBlake/CosmOS.git', 'commit': sys.argv[2]}
+Path(sys.argv[1]).write_text(json.dumps(source) + '\n')
+PYTHON
+printf 'CosmOS %s\nSource: %s (local working tree)\n' \
+  "${VERSION:-dev}" "$source_revision" > "${rootfs_dir}/etc/cosmos-release"
+touch "${rootfs_dir}/var/lib/cosmos/first-boot-pending"
+install -m755 bin/cosmos-first-boot "${rootfs_dir}/usr/local/bin/cosmos-first-boot"
+cat > "${rootfs_dir}${COSMOS_HOME}/.config/cosmos/config.yaml" <<'EOF'
+auto_login: false
+font_size: 12
+theme: dark
+hostname: cosmos
+timezone: Etc/UTC
+enable_discord: true
+enable_email: true
+enable_reader: true
+enable_budgeting: true
+enable_calculator: true
+EOF
+chroot "${rootfs_dir}" chown -R "$COSMOS_USER:$COSMOS_USER" "$COSMOS_HOME"
+mkdir -p out
+rootfs_contents_mib=$(du -sm "$rootfs_dir" | cut -f1)
+# Reserve ext4 metadata space; recovery expands the filesystem before first boot.
+rootfs_headroom_mib=128
+alignment_mib=64
+required_mib=$((rootfs_contents_mib + rootfs_headroom_mib))
+rootfs_size_mib=$(((required_mib + alignment_mib - 1) / alignment_mib * alignment_mib))
+truncate -s 0 out/cosmos-rootfs.img
+truncate -s "${rootfs_size_mib}M" out/cosmos-rootfs.img
+mkfs.ext4 -q -F -L cosmos-root -d "${rootfs_dir}" out/cosmos-rootfs.img
+e2fsck -fn out/cosmos-rootfs.img
+chown "$(stat -c '%u:%g' /work)" out/cosmos-rootfs.img out/packages-arm64.lock

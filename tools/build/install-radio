@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Install bootstrap radio support into an existing root filesystem.
+set -euo pipefail
+rootfs_dir=${1:?Root filesystem directory required}
+cd /work
+kernel_release=$(cat out/kernel/release)
+if ! [[ $(cat out/radio/release) == "$kernel_release" ]]; then
+  echo 'Radio and kernel releases differ.' >&2
+  exit 1
+fi
+install -d "$rootfs_dir/lib/modules/$kernel_release/extra" "$rootfs_dir/lib/firmware" \
+  "$rootfs_dir/etc/firmware" "$rootfs_dir/usr/local/lib/cosmos"
+install -m644 out/radio/*.ko "$rootfs_dir/lib/modules/$kernel_release/extra/"
+ln -sfn /lib/firmware/WIFI_RAM_CODE_6759 "$rootfs_dir/etc/firmware/WIFI_RAM_CODE_6759"
+install -m644 out/radio/release "$rootfs_dir/usr/local/lib/cosmos/radio-release"
+install -m755 out/radio/cosmos-wmtd "$rootfs_dir/usr/local/libexec/"
+install -m755 bin/cosmos-wifi-init "$rootfs_dir/usr/local/bin/"
+install -m755 bin/cosmos-radio-firmware "$rootfs_dir/usr/local/libexec/"
+install -m644 system/services/cosmos-{wifi,wmt}.service "$rootfs_dir/etc/systemd/system/"
+depmod -b "$rootfs_dir" "$kernel_release"
+chroot "$rootfs_dir" systemctl enable cosmos-wmt.service cosmos-wifi.service

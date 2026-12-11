@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Provision preferences, apply a staged password, and optionally complete first-boot cleanup."""
+import argparse
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import pwd
+import shlex
+import subprocess
+import sys
+
+import yaml
+
+
+def log_event(log, message):
+    line = f'{datetime.now(timezone.utc).isoformat(timespec="seconds")} {message}'
+    print(line, flush=True)
+    log.write(line + '\n')
+    log.flush()
+
+
+def run_logged_command(log, command, environment=None):
+    with subprocess.Popen(
+        command,
+        env=environment,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    ) as process:
+        for line in process.stdout:
+            log_event(log, line.rstrip('\n'))
+        status = process.wait()
+    if status:
+        log_event(log, f'Command failed with status {status}: {command[0]}')
+        raise SystemExit(status)
+
+
+def download_initial_repository(log, account):
+    pending = Path('/var/lib/cosmos/repository-pending')
+    if not pending.exists():
+        return
+    source = json.loads(Path('/etc/cosmos/repository.json').read_text())
+    home = Path(pwd.getpwnam(account['username']).pw_dir)
+    repository = home / 'CosmOS'
+    git_command = ['runuser', '--user', account['username'], '--', 'git', '-C', str(repository)]
+    log_event(log, 'Downloading the CosmOS repository recorded in this image.')
+    # The seed contains Kitty configuration; checkout expands it into the recorded Git revision.
+    for arguments in [
+        ['init'],
+        ['config', 'remote.origin.url', source['url']],
+        ['fetch', '--depth', '1', 'origin', source['commit']],
+        ['checkout', '--force', '--detach', 'FETCH_HEAD'],
+        ['submodule', 'update', '--init', '--depth', '1', 'upstream/pennyos'],
+    ]:
+        run_logged_command(log, git_command + arguments)
+    pending.unlink()
+    log_event(log, 'CosmOS repository and hardware configuration sources are ready.')
+
+
+def apply_preferences(log, account):
+    home = Path(pwd.getpwnam(account['username']).pw_dir)
+    repository = home / 'CosmOS'
+    config_path = home / '.config/cosmos/config.yaml'
+    config = yaml.safe_load(config_path.read_text())
+    if not isinstance(config, dict):
+        raise SystemExit('Invalid preferences')
+    environment = os.environ.copy()
+    environment.update(
+        ANSIBLE_DISPLAY_OK_HOSTS='false',
+        ANSIBLE_DISPLAY_SKIPPED_HOSTS='false',
+        ANSIBLE_NOCOLOR='true',
+    )
+    command = [
+        'ansible-playbook', '-i', 'localhost,', '-c', 'local',
+        str(repository / 'ansible/provision.yml'), '-e', '@' + str(config_path),
+    ]
+    log_event(log, 'Applying CosmOS preferences through Ansible.')
+    run_logged_command(log, command, environment)
+    log_event(log, 'Ansible finished successfully.')
+
+
+def install_neovim_plugins(log, account):
+    home = Path(pwd.getpwnam(account['username']).pw_dir)
+    repository = home / 'CosmOS'
+    log_event(log, f"Installing missing Neovim plugins through Lazy as {account['username']}.")
+    run_logged_command(
+        log,
+        [
+            'runuser', '--login', account['username'], '--command',
+            shlex.join(['bash', str(repository / 'tools/sync-neovim')]),
+        ],
+    )
+    log_event(log, 'Neovim plugins installed successfully.')
+
+
+def complete_first_boot(log):
+    launcher = Path('/usr/local/bin/cosmos-first-boot')
+    pending = Path('/var/lib/cosmos/first-boot-pending')
+    launcher.unlink(missing_ok=True)
+    pending.unlink(missing_ok=True)
+    log_event(log, 'First-boot cleanup complete: launcher and pending marker removed.')
+
+
+def parse_arguments():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--password-stdin', action='store_true')
+    parser.add_argument('--complete-first-boot', action='store_true')
+    return parser.parse_args()
+
+
+def read_pending_password(read_stdin):
+    secret = ''
+    if read_stdin:
+        secret = sys.stdin.readline().rstrip('\n')
+        if '\r' in secret or '\n' in secret:
+            raise SystemExit('Invalid password')
+    return secret
+
+
+def rotate_apply_log():
+    log_directory = Path('/var/log/cosmos')
+    log_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    log_path = log_directory / 'apply.log'
+    if log_path.exists():
+        log_path.replace(log_path.with_suffix('.log.1'))
+    return log_path
+
+
+def main():
+    if os.geteuid() != 0:
+        raise SystemExit('cosmos apply must run through sudo')
+    args = parse_arguments()
+    account = json.loads(Path('/etc/cosmos/account.json').read_text())
+    secret = read_pending_password(args.password_stdin)
+    os.umask(0o077)
+    log_path = rotate_apply_log()
+    with log_path.open('w') as log:
+        try:
+            download_initial_repository(log, account)
+            apply_preferences(log, account)
+            install_neovim_plugins(log, account)
+            if secret:
+                subprocess.run(['chpasswd'], input=account['username'] + ':' + secret + '\n', text=True, check=True)
+                log_event(log, 'Account password updated.')
+            if args.complete_first_boot:
+                complete_first_boot(log)
+            log_event(log, 'CosmOS provisioning complete.')
+        except BaseException:
+            log_event(log, 'Provisioning stopped; first-boot cleanup has not completed.')
+            raise
+
+
+if __name__ == '__main__':
+    main()

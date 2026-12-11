@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Initialize the Cosmo's internal radio before NetworkManager discovers its interface.
+set -euo pipefail
+if ! tr '\0' '\n' </sys/firmware/devicetree/base/compatible | grep -qx 'planet,cosmocom'; then
+  echo 'Unsupported internal Wi-Fi hardware: no CosmOS radio profile matches this board.' >&2
+  exit 1
+fi
+if [[ $(cat /usr/local/lib/cosmos/radio-release) != "$(uname -r)" ]]; then
+  echo 'Radio modules do not match the running kernel. Boot the matching CosmOS boot image.' >&2
+  exit 1
+fi
+for firmware in WIFI_RAM_CODE_6759 ROMv4_be_patch_1_0_hdr.bin ROMv4_be_patch_1_1_hdr.bin WMT_SOC.cfg; do
+  if ! [[ -s /lib/firmware/$firmware ]]; then
+    echo "Missing radio firmware: $firmware" >&2
+    exit 1
+  fi
+done
+report_ready_wifi_interface() {
+  local interface
+  for interface in /sys/class/net/*/wireless; do
+    [[ -d $interface ]] || continue
+    echo "Wi-Fi ready: $(basename "$(dirname "$interface")") (MT6771/MT6631)."
+    return 0
+  done
+  return 1
+}
+
+case "${1:-}" in
+  control)
+    for module in pennyos_shim btif wmt_drv; do
+      modprobe "$module"
+    done
+    ;;
+  wifi)
+    for ((attempt=0; attempt<50; attempt++)); do
+      if [[ -c /dev/stpwmt ]]; then
+        break
+      fi
+      sleep 0.1
+    done
+    if ! [[ -c /dev/stpwmt ]]; then
+      echo 'Radio firmware loader did not initialize /dev/stpwmt.' >&2
+      exit 1
+    fi
+    modprobe wmt_chrdev_wifi WIFI_major=155
+    modprobe wlan_drv_gen3
+    for ((attempt=0; attempt<50; attempt++)); do
+      if [[ -c /dev/wmtWifi ]]; then
+        break
+      fi
+      sleep 0.1
+    done
+    python3 - <<'PY'
+from pathlib import Path
+calibration = Path('/opt/pennyos/conn/nvram/WIFI').read_bytes()
+if len(calibration) != 1024:
+    raise SystemExit('Wi-Fi calibration must contain exactly 1024 bytes.')
+payload = b'WR-BUF:NVRAM' + calibration
+with open('/dev/wmtWifi', 'wb', buffering=0) as device:
+    if device.write(payload) != len(payload):
+        raise SystemExit('Wi-Fi driver rejected its calibration record.')
+with open('/dev/wmtWifi', 'wb', buffering=0) as device:
+    if device.write(b'1') != 1:
+        raise SystemExit('Wi-Fi driver rejected the power-on request.')
+PY
+    for ((attempt=0; attempt<30; attempt++)); do
+      if report_ready_wifi_interface; then
+        exit 0
+      fi
+      sleep 1
+    done
+    echo 'The MediaTek radio did not create a Wi-Fi interface.' >&2
+    echo 'See journalctl -u cosmos-wmt -u cosmos-wifi and dmesg.' >&2
+    exit 1
+    ;;
+  *) echo 'Expected control or wifi.' >&2; exit 2 ;;
+esac

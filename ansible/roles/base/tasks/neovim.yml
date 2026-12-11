@@ -1,0 +1,41 @@
+---
+- name: Find the latest stable Neovim release
+  ansible.builtin.uri:
+    url: https://api.github.com/repos/neovim/neovim-releases/releases/latest
+    headers:
+      Accept: application/vnd.github+json
+  register: neovim_release
+
+- name: Select the official ARM64 Debian package
+  ansible.builtin.set_fact:
+    neovim_package: >-
+      {{ neovim_release.json.assets | selectattr('name', 'equalto', 'nvim-linux-arm64.deb') | first }}
+
+- name: Require a published package checksum
+  ansible.builtin.assert:
+    that: neovim_package.digest is match('^sha256:[0-9a-f]{64}$')
+    fail_msg: The stable Neovim ARM64 package must have a published SHA-256 checksum.
+
+- name: Create the package download cache
+  ansible.builtin.file:
+    path: /var/cache/cosmos
+    state: directory
+    mode: '0755'
+
+- name: Download the official stable Neovim package
+  ansible.builtin.get_url:
+    url: '{{ neovim_package.browser_download_url }}'
+    dest: '/var/cache/cosmos/neovim-{{ neovim_release.json.tag_name }}-arm64.deb'
+    checksum: '{{ neovim_package.digest }}'
+    mode: '0644'
+
+- name: Remove the distro runtime package before replacing its files
+  ansible.builtin.apt:
+    name: neovim-runtime
+    state: absent
+    autoremove: false
+
+- name: Install the official stable Neovim package
+  ansible.builtin.apt:
+    deb: '/var/cache/cosmos/neovim-{{ neovim_release.json.tag_name }}-arm64.deb'
+    install_recommends: false

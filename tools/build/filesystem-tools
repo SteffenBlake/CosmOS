@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Build recovery-compatible ARM64 executables without shared-library dependencies.
+set -euo pipefail
+cd /work
+readarray -t source_settings < <(python3 - <<'PY'
+import json
+source = json.load(open('sources.lock.json'))['e2fsprogs']
+for name in ('version', 'url', 'sha256'):
+    print(source[name])
+PY
+)
+version=${source_settings[0]}
+archive=".artifacts/downloads/e2fsprogs-$version.tar.xz"
+source_directory="/work/build/e2fsprogs-$version"
+mkdir -p .artifacts/downloads out/filesystem-tools
+if [[ ! -f $archive ]]; then
+  curl --fail --location "${source_settings[1]}" --output "$archive"
+fi
+printf '%s  %s\n' "${source_settings[2]}" "$archive" | sha256sum --check
+if [[ ! -d $source_directory ]]; then
+  mkdir -p "$source_directory"
+  tar -xf "$archive" -C "$source_directory" --strip-components=1
+fi
+cd "$source_directory"
+if [[ ! -f Makefile || /work/tools/build/filesystem-tools -nt Makefile ]]; then
+  ./configure --host=aarch64-linux-gnu --build="$(gcc -dumpmachine)" \
+    --disable-elf-shlibs --disable-nls --disable-fuse2fs --disable-uuidd \
+    --enable-libuuid --enable-libblkid
+fi
+make -j"${JOBS:-4}" libs
+make -j"${JOBS:-4}" -C e2fsck e2fsck.static
+make -j"${JOBS:-4}" -C resize resize2fs.static
+for tool in e2fsck resize2fs; do
+  directory=e2fsck
+  if [[ $tool == resize2fs ]]; then
+    directory=resize
+  fi
+  install -m755 "$directory/$tool.static" "/work/out/filesystem-tools/$tool"
+  aarch64-linux-gnu-strip "/work/out/filesystem-tools/$tool"
+done

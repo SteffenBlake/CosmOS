@@ -1,0 +1,2 @@
+# Give the active local desktop session access to the Cosmo's Linux USB console.
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0525", ATTRS{idProduct}=="a4aa", TAG+="uaccess"

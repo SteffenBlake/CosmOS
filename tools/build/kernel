@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd /work
+python3 tools/build/prepare-kernel.py
+python3 tools/build/prepare-console.py
+cd build/linux
+export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
+make -f /work/tools/build/kernel-config.mk
+for option in DRM_PANEL_PLANET_NT36672 DRM_MEDIATEK KEYBOARD_GPIO_FASTMATRIX \
+  PINCTRL_AW9523 MMC_MTK EXT4_FS DEVTMPFS BACKLIGHT_MT6370 USB_CDC_COMPOSITE; do
+  if ! grep -qx "CONFIG_${option}=y" .config; then
+    echo "Required kernel option missing: $option" >&2
+    exit 1
+  fi
+done
+make -j"${JOBS:-4}" Image.gz mediatek/mt6771-planet-cosmocom.dtb modules
+mkdir -p /work/out/kernel /work/out/modules
+rm -rf /work/out/modules/lib/modules
+make INSTALL_MOD_PATH=/work/out/modules INSTALL_MOD_STRIP=1 modules_install
+find /work/out/modules -type l \( -name build -o -name source \) -delete
+for file in arch/arm64/boot/Image.gz arch/arm64/boot/dts/mediatek/mt6771-planet-cosmocom.dtb; do
+  dest="/work/out/kernel/${file##*/}"
+  cmp -s "$file" "$dest" || cp "$file" "$dest"
+done
+make -s kernelrelease > /work/build/kernel-release
+cmp -s /work/build/kernel-release /work/out/kernel/release || cp /work/build/kernel-release /work/out/kernel/release
