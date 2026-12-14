@@ -4,26 +4,8 @@ import argparse
 import base64
 from pathlib import Path
 import shlex
-import sys
 
-REPOSITORY = Path(__file__).resolve().parents[4]
-sys.path.insert(0, str(REPOSITORY / 'tools'))
-from linux_device import (
-    require_installation_shell,
-    PhoneUsbConsole,
-    discover_compatible_usb_ports,
-)
-
-
-def select_port(requested):
-    ports = discover_compatible_usb_ports()
-    if requested in ports:
-        return requested
-    if requested:
-        raise SystemExit(f'CosmOS USB console unavailable: {requested}')
-    if len(ports) != 1:
-        raise SystemExit(f'Expected one CosmOS USB console; use --device to select from: {ports}')
-    return ports[0]
+from usb_console import connect_console
 
 
 def capture(console, directory, grim_binary):
@@ -62,8 +44,7 @@ def main():
     parser.add_argument('--device', help='USB serial port; automatically selected when only one is connected')
     parser.add_argument('--grim', type=Path, help='Local grim binary built for the phone, used if grim is absent there')
     args = parser.parse_args()
-    with PhoneUsbConsole(select_port(args.device)) as console:
-        require_installation_shell(console)
+    with connect_console(args.device) as console:
         directory = console.run('mktemp -d /tmp/cosmos-screenshot-XXXXXX')
         try:
             png = capture(console, directory, args.grim)

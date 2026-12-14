@@ -1,268 +1,533 @@
-# CosmOS — Implementation Requirements
+# CosmOS — Project Todo
+
+[x] Implemented, ready for user testing · [-] Partially implemented · [ ] Not implemented
 
 ## Repository & Documentation
 
-- [ ] Implement in https://github.com/SteffenBlake/CosmOS
-- [ ] Use the SHA-1 Git object format for CosmOS and its wiki, matching the PennyOS submodule. Use SHA-256 for release artifact checksums.
-- [ ] Include https://github.com/planet-community/pennyos as a pinned Git submodule.
-- [ ] Include https://github.com/SteffenBlake/CosmOS.wiki.git as a Git submodule.
-- [ ] Maintain device-specific patches within CosmOS.
-- [ ] Keep README.md to a single paragraph describing the project's purpose, followed by a link to the wiki's Getting Started page.
-- [ ] Maintain installation, usage, configuration documentation in the wiki.
+- [x] Maintain CosmOS at https://github.com/SteffenBlake/CosmOS.
+- [x] Use SHA-1 Git repositories for CosmOS and its wiki.
+- [x] Include PennyOS as a pinned Git submodule.
+- [x] Include the wiki as a Git submodule.
+- [x] Maintain device support in the linux-cosmo-communicator submodule.
+- [x] Have the kernel repository own its driver submodules and build references.
+- [x] Keep README.md to a purpose paragraph followed by the Getting Started link.
+- [x] Document installation in the wiki.
+- [x] Document usage in the wiki.
+- [x] Document personal Neovim configuration in the wiki.
 
-## Device Compatibility
+## Device Support
 
-- [ ] Inspect each target Cosmo Communicator before installation and record its display-panel variant, keyboard layout, Android firmware, root access, recovery interface, and partition identities in local device artifacts.
-- [ ] Validate the detected hardware against pinned upstream support and bundle the required device-specific patches.
-- [ ] Validate recovery installer compatibility before writing an installation image; acquire radio firmware and Wi-Fi calibration locally during Linux startup before Wi-Fi initialization.
+- [x] Support rooted Cosmo Communicators with the multiboot recovery layout.
+- [x] Install through the phone’s recovery menu.
+- [x] Acquire the phone’s radio firmware automatically before Wi-Fi setup.
+- [x] Acquire the phone’s Wi-Fi calibration automatically before Wi-Fi setup.
+- [x] Keep device-specific calibration private.
+- [x] Keep proprietary firmware out of public releases.
+- [x] Reuse maintained upstream drivers where available.
+- [x] Keep OEM-derived device support in the driver submodules.
+- [x] Package matching kernel modules with the kernel.
+- [x] Support the Novatek display variant.
+- [x] Support the matching Novatek touch controller.
+- [x] Display readable output at 2160 × 1080 landscape resolution.
+- [x] Use the correct display orientation.
+- [x] Support display brightness control.
+- [x] Align touch input across the screen.
+- [x] Support turning the display off and on.
+- [x] Restore the display after lid-triggered suspend/resume.
+- [x] Restore touch input after lid-triggered suspend/resume.
+- [x] Show the phone’s battery level.
+- [x] Show the phone’s charging state.
+- [x] Support lid-triggered suspension.
+- [x] Support keyboard backlighting.
+- [x] Configure power management.
+- [x] Optimize boot time.
+- [x] Optimize memory consumption.
+- [x] Optimize CPU utilization.
+- [x] Optimize battery life.
 
-### Target Device Display and Touch Support
+## OS & Configuration Management
 
-- [ ] Support the Novatek variant with the NT36672 panel driver and the matching touch-controller integration.
-- [ ] Add the display and touch support missing from the pinned PennyOS base, which currently supports the Solomon SSD2092 combination. Reuse or adapt compatible upstream drivers where available; otherwise port the required functionality from the Cosmo vendor kernel sources.
-- [ ] Maintain the required kernel configuration, device-tree entries, panel initialization and power sequences, touch-controller support, and any required firmware-loading changes as patches or sources within CosmOS.
-- [ ] Include this hardware support and matching kernel modules in installation images and `cosmos upgrade` payloads.
-- [ ] Validate on the target phone: readable output at the native 2160 × 1080 landscape resolution, correct orientation and brightness control, touch alignment across the screen, display off/on, and working display and touch after lid-triggered suspend/resume. Do not claim the variant is supported until these checks pass.
-
-## OS Architecture
-
-- [ ] Base the OS on PennyOS and Debian ARM64.
-- [ ] Use Ansible for declarative, idempotent system provisioning.
-- [ ] Let `make build COSMOS_USERNAME=name PASSWORD_FILE=/path/to/file` set image credentials. Prompt for account settings in `make install`, showing defaults and confirming custom passwords. Provide `make install DEFAULTS=1` to skip prompts and authorize writing the uniquely identified SD card; require explicit DEVICE/CARD when targets are ambiguous. Keep plaintext passwords out of logs, Make command arguments, Git, and the final image.
-- [ ] Provide `make deploy` to transfer the current userspace repository and setup wizard to a running Linux phone over USB and apply provisioning, preserving home files, persistent preferences, and personal Neovim overrides.
-- [ ] Use GNU Stow for symlink-based application configuration management.
-- [ ] Use Cage as the Wayland compositor and Kitty as the terminal emulator.
-- [ ] Boot directly into Cage → Kitty → Neovim.
-- [ ] Launch Neovim in `~`.
-- [ ] Configure login, optional automatic login, Wi-Fi, lid suspension, brightness, keyboard backlighting, and power management.
-- [ ] Optimize boot time, memory consumption, CPU utilization, and battery life.
-
-## GitOps
-
-- [ ] Include a writable Git checkout of CosmOS in the installed OS.
-- [ ] Manage application configurations through Stow packages within the repository.
-- [ ] Support live configuration editing, testing, committing, and pushing from the device.
-- [ ] Pin upstream OS revisions, package versions, and external binaries. Let Lazy manage Neovim plugin versions without repository pins.
-- [ ] Store persistent user preferences in ~/.config/cosmos/config.yaml.
-- [ ] Have Ansible reconcile installed packages, services, configurations, symlinks, and environment variables against user preferences on every apply. Disabling an optional module must not uninstall its packages or delete its personal data.
-- [ ] Follow XDG conventions for configuration, data, cache, and state.
-- [ ] Keep credentials and personal data separate from the OS repository.
-- [ ] Use environment variables to control optional functionality and associated Neovim plugin installation/loading, following conventions in pixxel-nvim.
+- [x] Base the OS on Debian ARM64 with PennyOS device support.
+- [x] Use Ansible for declarative system provisioning.
+- [x] Keep repeated configuration applies fast and idempotent.
+- [x] Manage application configurations through GNU Stow.
+- [x] Use Cage as the Wayland compositor.
+- [x] Use Kitty as the terminal emulator.
+- [x] Open the CosmOS session after login.
+- [x] Open first-boot setup while setup is pending.
+- [x] Open Neovim after setup is complete.
+- [x] Launch Neovim in the home directory.
+- [x] Include a writable CosmOS Git checkout on the phone.
+- [x] Support live configuration editing on the phone.
+- [x] Apply local configuration changes through Ansible.
+- [x] Support committing configuration changes from the phone.
+- [x] Support pushing configuration changes from the phone.
+- [x] Pin source revisions used to build released packages.
+- [x] Update system packages through APT.
+- [x] Provide Aptitude for interactive package management.
+- [x] Let Lazy manage unpinned Neovim plugins.
+- [x] Persist user preferences outside the repository.
+- [x] Reconcile installed packages against enabled features.
+- [x] Reconcile managed services against enabled features.
+- [x] Reconcile application configurations against user preferences.
+- [x] Reconcile configuration symlinks through Stow.
+- [x] Reconcile feature environment variables against enabled features.
+- [x] Follow XDG directory conventions.
+- [x] Keep credentials outside the OS repository.
+- [x] Keep personal data outside the OS repository.
 
 ### Management CLI
 
-Provide a `cosmos` CLI with:
+- [x] `cosmos version`: Show the installed version.
+- [x] `cosmos shutdown`: Shut down without sudo or a password prompt for the active local user.
+- [x] `cosmos reboot`: Reboot without sudo or a password prompt for the active local user, including with a USB debug session open.
+- [x] `cosmos config`: Open the configuration TUI.
+- [x] `cosmos config --section <name>`: Open the requested configuration section.
+- [x] `cosmos apply`: Apply the local repository’s configuration through Ansible.
+- [x] `cosmos edit`: Open the OS repository in Neovim.
 
-- [ ] `cosmos version`: Display installed version.
-- [ ] `cosmos shutdown`: Power off through systemd-logind without sudo or a password prompt for the active local configured user session. Provide Space S S for shutdown and Space S R for reboot in Neovim.
-- [ ] `cosmos reboot`: Reboot through systemd-logind without sudo or a password prompt for the active local configured user session, including when the USB debug console is also logged in. Manage the permission through Polkit.
-- [ ] `cosmos update`: Fetch and merge the latest release, reconcile submodules to their pinned revisions, and apply userspace provisioning. Do not install kernel or hardware-driver updates or flash partitions. `--check` only reports available updates without changing the checkout or installed system.
-- [ ] `cosmos upgrade`: Install a matched kernel, device tree, initramfs, kernel modules, and out-of-tree radio drivers, and update the Linux boot image in `DEBIAN_KDE`. Update the existing root filesystem in place; never format or replace the `linux` partition.
-- [ ] `cosmos config`: Launch the configuration wizard. Support `--section <name>` to open an individual configuration section directly.
-- [ ] `cosmos apply`: Apply the current local repository's userspace configuration via Ansible. Kernel and hardware-driver installation is restricted to image creation and `cosmos upgrade`.
-- [ ] `cosmos edit`: Open the OS repository in Neovim.
+## Hardware Diagnostics
 
-- [ ] Use standard Git merge semantics for updates. Preserve local modifications and commits. Stop before provisioning if merging fails or conflicts remain, and require users to resolve them.
+- [x] Provide `cosmos test` for a quick interactive hardware and driver health check.
+- [x] Report pass/fail for each diagnostic step.
+- [x] Include touchscreen input tests.
+- [x] Ask the user to touch a target at each screen corner.
+- [x] Ask the user to touch a target at the screen center.
+- [x] Report expected and observed touch coordinates for each target.
+- [x] Include screen brightness control tests.
+- [x] Include keyboard backlight control tests.
+- [x] Include checks for the other supported hardware and drivers.
+- [x] Ask for user input where a diagnostic needs physical interaction or observation.
+- [x] Continue through remaining diagnostic steps after a failure.
+- [x] Let the user press a displayed keyboard shortcut to skip a diagnostic step.
+- [x] Mark user-skipped diagnostic steps as failed.
+- [x] Show a final diagnostic summary.
+- [x] Save timestamped diagnostic reports under `/tmp/cosmos-test/`.
+- [x] Print the saved report location when diagnostics finish.
+- [x] Include per-step results in a machine-readable report for LLM investigation.
+- [x] Include relevant driver state and error details in the report to help identify failures.
 
-- [ ] Both `cosmos update` and `cosmos upgrade` must preserve home directories, credentials, persistent preferences, application data, and all other user-owned files. Neither command may invoke the initial rootfs installation procedure.
+## Development Commands
 
-## First-Boot Setup
+- [x] Build an image with a custom username.
+- [x] Build an image with a custom password supplied through a private file.
+- [x] Prompt for account settings in `make install`.
+- [x] Show defaults in installer prompts.
+- [x] Ask for custom passwords twice.
+- [x] Support unattended installation with `make install DEFAULTS=1`.
+- [x] Require an explicit target when unattended installation targets are ambiguous.
+- [x] Keep plaintext passwords out of command arguments.
+- [x] Keep plaintext passwords out of logs.
+- [x] Keep plaintext passwords out of Git.
+- [x] Keep plaintext passwords out of the built image.
+- [x] Use `make deploy` for development updates over USB.
+- [x] Deploy changed managed files.
+- [x] Propagate managed-file deletions during deployment.
+- [x] Install changed local Debian packages through APT during deployment.
+- [x] Run Ansible when deployed provisioning inputs change.
+- [x] Preserve home files during deployment.
+- [x] Preserve preferences during deployment.
+- [x] Preserve personal Neovim overrides during deployment.
+- [x] Restart sessions affected by deployment.
+- [x] Leave rebooting for kernel changes to the user.
+- [x] Provide optional `make compare` for phone-specific bootloader compatibility information.
 
-- [ ] Default to account `cosmos` with home `/home/cosmos` and account/sudo password `cosmos`, expired using `chage --lastday 0`. Use Debian's standard console login and PAM to require changing the default password at first login, before launching the CosmOS session. Keep the root password separate. Allow custom image account settings; custom passwords are not expired automatically. Disable automatic login by default and expose an opt-in `auto_login` preference after the password change. Do not re-expire or reset passwords during on-device provisioning.
+## Login & First-Boot Setup
 
-- [ ] Include a disposable Bash first-boot wrapper launched by the initial terminal session. Explain that Wi-Fi is required to download selected applications and plugins; open Wi-Fi setup first and keep reopening it until a Wi-Fi connection can reach the package server.
-- [ ] Implement the setup wizard using .NET 11 and Terminal.Gui.
-- [ ] Install the wizard as a self-contained ARM64 executable, launched via `cosmos config`
-- [ ] Organize configuration sections into tabs.
-- [ ] Provide Next, Back, Finish, and global Exit controls. Plain B/N/F/E keys activate these controls when focus is outside a text field; typing in fields must remain unaffected.
-- [ ] Make each configuration section independently invocable and reusable.
-- [ ] Include configuration sections for:
-  - [ ] Username and optional password; leaving the password blank must not block setup completion.
-  - [ ] Optional automatic login, disabled by default.
-  - [ ] Hostname.
-  - [ ] Timezone.
-  - [ ] Keyboard layout.
-  - [ ] Nerd Font selection.
-  - [ ] Font size.
-  - [ ] Colour scheme.
-  - [ ] Network configuration.
-  - [ ] Optional application modules.
-  - [ ] Module-specific service configuration.
-- [ ] Default all implemented optional application modules to selected.
-- [ ] Include a configuration section for future SMS integration.
-- [ ] Persist user selections for subsequent Ansible runs.
-- [ ] Do not store passwords in `config.yaml`, the OS repository, or provisioning logs; apply them through the system account-management mechanism.
-- [ ] The configuration TUI validates and saves preferences only. On Finish it returns success to its caller; cancellation returns failure. The first-boot Bash wrapper invokes `cosmos apply` only after the TUI saves successfully and Wi-Fi internet access is confirmed.
-- [ ] After successful provisioning, the wrapper must complete cleanup: remove the installed first-boot wrapper and pending marker, and ensure future Ansible runs do not recreate the wrapper. Then launch the Neovim home session. Keep the reusable configuration TUI installed.
-- [ ] Exiting or cancelling setup, or a failed provisioning run, must leave first-boot setup pending and available again on the next boot.
-- [ ] Log first-boot phases, Wi-Fi failures, configuration completion/cancellation, provisioning results, and cleanup to the user state directory. Keep current and previous provisioning logs under `/var/log/cosmos`, showing changed tasks, failures, and the recap without verbose debug output. Never capture the Wi-Fi/configuration TUI screen or log passwords.
-- [ ] Stage optional password changes only in a private, temporary user runtime file; pass them to account management over standard input and remove the staged file after use or wrapper exit.
+- [x] Default the username to `cosmos`.
+- [x] Default the account/sudo password to `cosmos`.
+- [x] Require changing the default password at first login.
+- [x] Keep the root password separate.
+- [x] Allow custom image credentials.
+- [x] Leave custom image passwords unexpired.
+- [x] Disable automatic login by default.
+- [x] Offer automatic login after the initial password change.
+- [x] Preserve existing passwords during later configuration applies.
+- [x] Explain why first-boot setup needs Wi-Fi.
+- [x] Open Wi-Fi setup before the configuration TUI.
+- [x] Reopen Wi-Fi setup until internet access is available.
+- [x] Discover nearby Wi-Fi networks.
+- [x] Remember saved Wi-Fi networks.
+- [x] Reconnect automatically to available saved Wi-Fi networks.
+- [x] Run the configuration TUI inside the styled terminal environment.
+- [x] Apply configuration after the TUI saves and closes.
+- [x] Keep setup pending when configuration is cancelled.
+- [x] Keep setup pending when provisioning fails.
+- [x] Leave failed setup in a normal shell with a retry command.
+- [x] Remove the disposable setup launcher after successful provisioning.
+- [x] Remove the pending setup state after successful provisioning.
+- [x] Keep later configuration applies from recreating completed setup.
+- [x] Open Neovim after setup cleanup.
+- [x] Keep the reusable configuration TUI installed.
+- [x] Log first-boot progress and failures.
+- [x] Retain current and previous provisioning logs.
+- [x] Include timestamps in logs.
+- [x] Show concise, styled provisioning output.
+- [x] Keep TUI screen contents out of logs.
+- [x] Keep passwords out of logs and saved preferences.
+- [x] Remove temporary password data after use or wrapper exit.
 
-## Nerd Font selection
+## Configuration TUI
 
-- [ ] Lists available Nerd Fonts.
-- [ ] Supports interactive font selection.
-- [ ] Downloads and installs the selected Nerd Font. (via ansible during apply)
-- [ ] Configures Kitty to use it (via ansible during apply)
-- [ ] Persists font preferences.
-- [ ] `cosmos config --section font` opens font selection directly.
-- [ ] `cosmos config --section font --update` checks for a newer release of the selected Nerd Font and records the selected release version and download checksum in persistent preferences. It does not install the font; instruct the user to run `cosmos apply`, which installs that pinned release and configures Kitty.
-- [ ] Default: Ubuntu
+- [x] Implement the TUI with .NET 11 and Terminal.Gui.
+- [x] Ship a self-contained ARM64 executable.
+- [x] Organize configuration sections into tabs.
+- [x] Provide Next.
+- [x] Provide Back.
+- [x] Provide Save and Apply.
+- [x] Provide Cancel.
+- [x] Support B/N/S/C shortcuts outside text inputs.
+- [x] Preserve normal typing inside text inputs.
+- [x] Open dropdowns with Enter or Space.
+- [x] Navigate dropdowns with arrow keys.
+- [x] Select dropdown entries with Enter.
+- [x] Cancel dropdown selection with Escape.
+- [x] Move between inputs in top-to-bottom order with Tab/Shift-Tab.
+- [x] Move between inputs in top-to-bottom order with Up/Down.
+- [x] Provide username configuration.
+- [x] Provide an optional password field.
+- [x] Ask for password confirmation.
+- [x] Provide automatic-login configuration.
+- [x] Provide hostname configuration.
+- [x] Populate the timezone dropdown from installed OS timezones.
+- [x] Provide keyboard-layout selection.
+- [x] Initialize keyboard-layout selection from the system’s current layout.
+- [x] Default the installed image to the Japanese Cosmo keyboard layout.
+- [x] Provide font-size configuration.
+- [x] Provide colour-scheme configuration.
+- [x] Provide network configuration within the TUI.
+- [x] Provide optional-application toggles.
+- [x] Select implemented optional applications by default.
+- [x] Provide module-specific service configuration.
+- [x] Reserve configuration for future SMS integration.
+- [x] Persist selections for subsequent configuration applies.
+- [x] Save and close before the wrapper starts applying configuration.
+- [x] Leave the system unchanged when configuration is cancelled.
+
+## Fonts
+
+- [x] List available Nerd Fonts.
+- [x] Provide interactive font selection.
+- [x] Download the selected Nerd Font during apply.
+- [x] Install the selected Nerd Font during apply.
+- [x] Configure Kitty for the selected font.
+- [x] Persist the selected font.
+- [x] Render Japanese through a monospace CJK fallback.
+- [x] Retain fixed-width Nerd Font symbols alongside Japanese text.
+- [x] Open font selection with `cosmos config --section font`.
+- [x] Offer a font update through `cosmos config --section font --update`.
+- [x] Apply the selected font update through `cosmos apply`.
+- [x] Default to Ubuntu Mono.
 
 ## Core Software
 
-Install and configure through Ansible:
-
-- [ ] GNU Stow.
-- [ ] Neovim.
-- [ ] Install the latest stable official ARM64 Neovim Debian package through Ansible, using the published release checksum; do not use Debian stable’s older Neovim package.
-- [ ] lazy.nvim.
-- [ ] Cage.
-- [ ] Kitty.
-- [ ] Zsh as the default shell.
-- [ ] Oh My Zsh.
-- [ ] zsh-autosuggestions.
-- [ ] zsh-syntax-highlighting.
-- [ ] Shell completions.
-- [ ] Git.
-- [ ] GitHub CLI.
-- [ ] OpenSSH.
-- [ ] Lazygit.
-- [ ] Lazydocker.
-- [ ] Docker.
-- [ ] Codex CLI.
-- [ ] Provide root [C]odex → [T]oggle. Show its terminal buffer in a right-side Neovim split, retain its buffer and running process while hidden, close the split and discard the buffer when the CLI exits, and start a new CLI session on the next toggle after exit.
-- [ ] fzf.
-- [ ] ripgrep.
-- [ ] fd.
-- [ ] NetworkManager and nmtui: discover nearby Wi-Fi networks, retain saved profiles and credentials, and automatically connect to available saved networks when disconnected.
-- [ ] MPV.
-- [ ] FFmpeg.
-- [ ] Required multimedia and graphics dependencies.
+- [x] GNU Stow.
+- [x] Neovim.
+- [x] lazy.nvim.
+- [x] Cage.
+- [x] Kitty.
+- [x] Zsh as the default shell.
+- [x] Oh My Zsh.
+- [x] zsh-autosuggestions.
+- [x] zsh-syntax-highlighting.
+- [x] Shell completions.
+- [x] Git.
+- [x] GitHub CLI.
+- [x] OpenSSH.
+- [x] Lazygit.
+- [x] Lazydocker.
+- [x] Docker.
+- [x] Codex CLI.
+- [x] fzf.
+- [x] ripgrep.
+- [x] fd.
+- [x] NetworkManager.
+- [x] nmtui.
+- [x] MPV.
+- [x] FFmpeg.
+- [x] Multimedia dependencies.
+- [x] Graphics dependencies for the session.
 
 ## Neovim Configuration
 
-- [ ] Reference https://github.com/SteffenBlake/pixxel-nvim for configuration structure, organization, naming, conventions, and environment-based feature toggles.
-- [ ] Port applicable utility plugins, configurations, and hotkeys.
-- [ ] Dont copy over programming oriented plugins/configs, this nvim setup is not for programming but for prose
-- [ ] Tailor the configuration to CosmOS's functionality and handheld display.
-- [ ] Use lazy.nvim to install, build, and load Neovim plugins in the user's data directory. Keep Lazy's generated lockfile in the user's state directory outside the repository; do not pin plugin versions in the OS repository. Ansible installs Neovim and system dependencies, not plugin repositories. Complete a headless Lazy install of missing plugins as the configured desktop user after on-device provisioning and before first-boot cleanup.
-- [ ] Load optional personal Neovim overrides from `$XDG_CONFIG_HOME/cosmos/nvim.lua` (default `~/.config/cosmos/nvim.lua`), outside the repository. Every configuration section implements `setup(context)` to populate or mutate shared configuration and `run(context)` to consume it. Complete every managed setup and then personal setup before starting any run stage; personal run executes last. Build lualine options/sections and which-key options/mappings in context during setup. Only their run stages configure the plugins and register the accumulated mappings. Keep weather implementation and configuration entirely in personal overrides outside the repository; personal setup adds its lualine component.
-- [ ] Configure Alpha.nvim as the branded OS home screen and application launcher.
-- [ ] Provide [S]ystem actions: [U]pdate, Up[G]rade, [C]onfig, [A]pply, [V]ersion, [W]i-Fi (nmtui), and [S]ound (alsamixer). Keep `cosmos edit` out of the menu. Run these inside Neovim terminal buffers; retain command output until dismissed.
-- [ ] Configure which-key.nvim with Space as leader and zero popup delay. Follow pixxel-nvim: shared group names in `which-key-config`, feature mappings registered by their owning modules using `which-key.add`, and bracketed mnemonic letters. Use native Neovim commands for document creation.
-- [ ] Use lualine for live status information: local clock, current project, and a Git branch with its Nerd Font glyph when applicable.
-- [ ] Right-align the current filename with a Nerd Font file glyph and cursor position formatted `L<current>/<total>|C<current>/<total>`. Count characters rather than UTF-8 bytes. Hide document information on the home screen.
-- [ ] Use a consistent colorscheme-derived foreground and background in the status bar, `▕ ▏` dividers with matching gaps in the home-screen frame, and `nf-dev-solidity` at the far left. Do not add a fixed CosmOS text label to the status bar.
-- [ ] Brand the splash as CosmOS, with the angular emblem, Nerd Font geometric framing and stripes, a large CosmOS wordmark, and asymmetric status panels. Derive colors from the active Neovim colorscheme. Show only “Press [Space] to begin” as the central action; Space acts only as the leader key and immediately opens which-key; it has no standalone launcher action. Adapt the layout to the window size.
-- [ ] Provide battery, connectivity, notification, and OS version indicators.
-- [ ] Provide nvim-scrollbar with cursor position and Git change markers, using colors from the active colorscheme; exclude the splash and application panels.
-- [ ] Show Git additions, changes, and deletions with Gitsigns.
-- [ ] Highlight yanked text briefly and share the system clipboard through wl-clipboard.
-- [ ] Provide Space A T for a plain shell in a bottom split and Space A G for Lazygit; retain lualine and return to Neovim when they exit.
-- [ ] Group spelling controls under Space P [P]rose: S toggles spellcheck, C corrects a word, N/P visit next/previous errors, and A adds a word to the personal dictionary. Enable English spellcheck for text, Markdown, mail, and commit messages.
-- [ ] Provide Space P R to toggle vim-ditto repeated-word highlighting in the current buffer, using paragraph scope. Keep ignored words in user-owned Neovim data.
-- [ ] Configure Telescope for fuzzy searching and navigation.
-- [ ] Configure nvim-tree for directory browsing and changing CWD, following pixxel-nvim conventions.
-- [ ] File navigation bindings: Space F H for history, F R for current-buffer text search, F S for file search within CWD, F T for the tree, and F B for open buffers. Do not bind F G.
-- [ ] Configure Snacks.image for image rendering and previews.
-- [ ] Integrate MPV for video and audio playback.
-- [ ] Support distraction-free writing and reading.
-- [ ] Conditionally install and load integrations based on environment variables managed by Ansible. This only applies to integrations that relate to Optional application modules that are toggled via cosmos config
+- [x] Follow pixxel-nvim’s modular configuration structure.
+- [x] Follow pixxel-nvim’s naming conventions.
+- [x] Follow pixxel-nvim’s feature-toggle conventions.
+- [x] Port applicable utility plugins.
+- [x] Port applicable utility hotkeys.
+- [x] Focus the configuration on prose rather than programming.
+- [x] Adapt the layout to the handheld display.
+- [x] Have Lazy install missing plugins when Neovim starts.
+- [x] Have Lazy build plugins needing compilation.
+- [x] Keep plugin installations outside the OS repository.
+- [x] Keep Lazy’s generated lockfile outside the OS repository.
+- [x] Load personal overrides from `~/.config/cosmos/nvim.lua`, respecting XDG_CONFIG_HOME.
+- [x] Give configuration sections a shared-context setup stage.
+- [x] Give configuration sections a context-consuming run stage.
+- [x] Finish all managed setup before personal setup.
+- [x] Finish all setup before any run stage.
+- [x] Execute personal run last.
+- [x] Allow other modules to contribute lualine configuration during setup.
+- [x] Allow other modules to contribute which-key configuration during setup.
+- [x] Keep weather implementation in personal overrides.
+- [x] Configure Alpha.nvim as the branded home screen.
+- [x] Open which-key immediately with Space as leader.
+- [x] Let feature modules contribute their own mappings.
+- [x] Use bracketed mnemonic labels.
+- [x] Use native Neovim commands for document creation.
 
-## Project Management
+### System Menu
 
-- [ ] Support fuzzy searching and recently used project ordering.
-- [ ] Open projects directly from Neovim.
-- [ ] Provide Neovim hotkeys for returning home and switching projects; reserve Space P for [P]rose.
+- [x] [P]ackages: Aptitude.
+- [x] [C]onfig.
+- [x] [A]pply config.
+- [x] [V]ersion.
+- [x] [W]i-Fi: nmtui.
+- [x] Audio [M]ixer: alsamixer.
+- [x] [S]hutdown.
+- [x] [R]eboot.
+- [x] Toggle OpenVPN through System → [O]penVPN.
+- [x] Run System commands inside Neovim terminal buffers.
+- [x] Retain System command output until dismissed.
+
+### Codex
+
+- [x] Provide root [C]odex → [T]oggle.
+- [x] Open Codex in a right-side split.
+- [x] Retain its buffer while hidden.
+- [x] Keep its process running while hidden.
+- [x] Close its panel when the CLI exits.
+- [x] Discard its buffer when the CLI exits.
+- [x] Start a new session when toggled after exit.
+
+### Status Bar & Home Screen
+
+- [x] Show the local clock.
+- [x] Show the current project.
+- [x] Show the current Git branch with its Nerd Font icon.
+- [x] Right-align the filename with its Nerd Font icon.
+- [x] Right-align cursor position as `L<current>/<total>|C<current>/<total>`.
+- [x] Count cursor characters rather than UTF-8 bytes.
+- [x] Hide document information on the home screen.
+- [x] Derive status-bar colors from the active colorscheme.
+- [x] Use `▕ ▏` dividers with matching frame gaps.
+- [x] Place the Solidity icon at the far left.
+- [x] Show a battery level icon beside the clock.
+- [x] Reflect charging state in the battery icon.
+- [x] Show a Wi-Fi connectivity icon beside the battery.
+- [x] Show VPN connection state beside Wi-Fi.
+- [x] Brand the splash as CosmOS.
+- [x] Include the angular emblem.
+- [x] Include geometric framing.
+- [x] Include decorative stripes.
+- [x] Include the large CosmOS wordmark.
+- [x] Include asymmetric status panels.
+- [x] Derive splash colors from the active colorscheme.
+- [x] Use “Press [Space] to begin” as the sole central action.
+- [x] Adapt the splash to the window size.
+- [x] Animate the READY indicator.
+- [x] Animate the OPS MODE ONLINE square.
+- [x] Animate SYS-CTRL progress indicators.
+- [x] Vary the startup readout’s OK indicators independently.
+- [x] Show the OS version.
+- [x] Show notification state.
+
+### Navigation & Prose
+
+- [x] Show cursor position through nvim-scrollbar.
+- [x] Show Git changes through nvim-scrollbar.
+- [x] Use colorscheme-derived scrollbar styling.
+- [x] Exclude the splash from the scrollbar.
+- [x] Exclude application panels from the scrollbar.
+- [x] Show Git changes with Gitsigns.
+- [x] Highlight copied text briefly.
+- [x] Share the system clipboard through wl-clipboard.
+- [x] Space A T: Open a plain shell in a bottom split.
+- [x] Space A G: Open Lazygit.
+- [x] Retain the status bar in application terminals.
+- [x] Return to the previous document or home after a clean application exit.
+- [x] Group prose controls under Space P.
+- [x] Space P S: Toggle spellcheck.
+- [x] Space P C: Correct a word.
+- [x] Space P N: Next spelling error.
+- [x] Space P P: Previous spelling error.
+- [x] Space P A: Add a word to the personal dictionary.
+- [x] Enable English spelling for text files.
+- [x] Enable English spelling for Markdown.
+- [x] Enable English spelling for mail.
+- [x] Enable English spelling for commit messages.
+- [x] Space P R: Toggle repeated-word highlighting.
+- [x] Use paragraph scope for repeated-word highlighting.
+- [x] Keep ignored words in user-owned data.
+- [x] Configure Telescope for fuzzy navigation.
+- [x] Configure nvim-tree for directory browsing.
+- [x] Allow changing the working directory through nvim-tree.
+- [x] Space F H: File history.
+- [x] Space F R: Search the current buffer.
+- [x] Space F S: Search files in the working directory.
+- [x] Space F T: File tree.
+- [x] Space F B: Open buffers.
+- [x] Render images through Snacks.image.
+- [x] Preview images through Snacks.image.
+- [x] Play video through MPV.
+- [x] Play audio through MPV.
+- [x] Provide distraction-free writing.
+- [x] Provide distraction-free reading.
+
+## Projects
+
+- [x] Fuzzy-search projects.
+- [x] Order projects by recent use.
+- [x] Open projects directly from Neovim.
+- [x] Provide a hotkey for returning home.
+- [x] Provide a hotkey for switching projects.
+- [x] Reserve Space P for prose.
 
 ## Notifications
 
-- [ ] Implement a lightweight headless D-Bus notification daemon conforming to the freedesktop Notifications specification.
-- [ ] Route notifications to the active Neovim instance through RPC.
-- [ ] Use nvim-notify for notification presentation.
-- [ ] Provide searchable notification history through Telescope. [S]ystem > [N]otification History
-- [ ] Integrate notification history and unread indicators into the nvim home screen.
+- [x] Provide a lightweight headless desktop notification daemon.
+- [x] Deliver notifications to the active Neovim instance.
+- [x] Present notifications through nvim-notify.
+- [x] Search notification history through Telescope.
+- [x] Open notification history from the System menu.
+- [x] Show notification history on the home screen.
+- [x] Show unread notification indicators on the home screen.
 
-## Optional Application Modules
+## Optional Applications
 
-Each module must have:
-
-- [ ] A persistent configuration toggle.
-- [ ] A corresponding environment variable.
-- [ ] Ansible-managed installation and configuration.
-- [ ] Conditional Neovim integration where applicable. Group enabled applications under Space → [A]pplications using lowercase mnemonic keys. Run external TUIs in the current Neovim window as terminal buffers, retaining lualine; return to the previous document or home on clean exit. Reader runs natively in Neovim.
-- [ ] Alpha.nvim launcher integration.
-
-- [ ] Disabling a module must retain its installed packages, credentials, preferences, and personal data. Ansible must stop and disable its managed background services and timers, set its feature environment variable to disabled, and remove its Alpha launcher and Neovim hotkeys. Do not install or load its optional Neovim integration while disabled. Re-enabling the module must reuse its retained data.
+- [x] Provide persistent module toggles.
+- [x] Expose module feature environment variables.
+- [x] Install enabled applications through Ansible.
+- [x] Configure enabled application services through Ansible.
+- [x] Load optional Neovim integrations according to enabled modules.
+- [x] List enabled applications under Space → [A]pplications.
+- [x] Run external application TUIs inside Neovim.
+- [x] Run Reader natively in Neovim.
+- [x] Preserve installed packages when a module is disabled.
+- [x] Preserve credentials when a module is disabled.
+- [x] Preserve preferences when a module is disabled.
+- [x] Preserve personal data when a module is disabled.
+- [x] Stop a module’s background services when it is disabled.
+- [x] Disable a module’s background services when it is disabled.
+- [x] Stop a module’s timers when it is disabled.
+- [x] Disable a module’s timers when it is disabled.
+- [x] Hide disabled modules from application bindings.
+- [x] Skip disabled modules’ optional Neovim plugins.
+- [x] Reuse retained data when a module is re-enabled.
 
 ### Discord
-- [ ] Discordo.
-- [ ] Notification integration.
-- [ ] nvim hotkey: [A]pplications > [D]iscord
+
+- [x] Install Discordo.
+- [x] Integrate Discord notifications.
+- [x] [A]pplications → [D]iscord.
 
 ### Email
-- [ ] aerc.
-- [ ] Neovim message composition.
-- [ ] Notification integration.
-- [ ] nvim hotkey: [A]pplications > [E]mail
+
+- [x] Install aerc.
+- [x] Compose email in Neovim.
+- [x] Integrate email notifications.
+- [x] [A]pplications → [E]mail.
 
 ### Ebooks
-- [ ] reader.nvim.
-- [ ] Configurable Calibre Content Server connection.
-- [ ] Telescope-based OPDS catalog browsing and searching.
-- [ ] Book metadata and cover previews.
-- [ ] Download and open EPUBs directly in Neovim.
-- [ ] Persistent local library and reading progress.
-- [ ] nvim hotkey: [A]pplications > [R]eader
+
+- [x] Integrate reader.nvim.
+- [x] Configure a Calibre Content Server connection.
+- [x] Browse OPDS catalogs through Telescope.
+- [x] Search OPDS catalogs through Telescope.
+- [x] Preview book metadata.
+- [x] Preview book covers.
+- [x] Download EPUBs in Neovim.
+- [x] Open local EPUBs in Neovim.
+- [x] Maintain a persistent local library.
+- [x] Persist reading progress.
+- [x] [A]pplications → [R]eader.
 
 ### Budgeting
-- [ ] hledger.
-- [ ] hledger-textual.
-- [ ] ledger.nvim.
-- [ ] SimpleFIN synchronization for BMO Canada chequing and credit card accounts.
-- [ ] Scheduled transaction imports.
-- [ ] Expense categorization.
-- [ ] Monthly budgets.
-- [ ] Savings goals.
-- [ ] Spending and financial reports.
-- [ ] nvim hotkey: [A]pplications > [B]udgeting
 
+- [x] Install hledger.
+- [x] Install hledger-textual.
+- [x] Integrate ledger.nvim.
+- [x] Synchronize BMO Canada chequing accounts through SimpleFIN.
+- [x] Synchronize BMO Canada credit cards through SimpleFIN.
+- [x] Schedule transaction imports.
+- [x] Support expense categorization.
+- [x] Support monthly budgets.
+- [x] Support savings goals.
+- [x] Provide spending reports.
+- [x] Provide financial reports.
+- [x] [A]pplications → [B]udgeting.
 
 ### Calculator
-- [ ] Numbat.
-- [ ] nvim hotkey: [A]pplications > [C]alculator
 
-### SMS (Reserved)
-- [ ] Reserve configuration and environment-variable toggles for future SMS integration.
+- [x] Install Numbat.
+- [x] [A]pplications → [C]alculator.
+
+### SMS
+
+- [x] Reserve a configuration toggle for future SMS integration.
+- [x] Reserve a feature environment variable for future SMS integration.
 
 ## Installation Media
 
-- [ ] Distribute one SD-card disk image named `CosmOS-<version>-arm64.img.xz`.
-- [ ] The decompressed `.img` must contain a partition table and a FAT32 partition with the complete `cosmo-customos-installer` directory at its root. Writing the disk image to an SD card must create the partition, filesystem, directories, and installer files without manual formatting or copying.
-- [ ] The card is installation media: after writing it and inserting it into the Cosmo, the user launches the CosmOS installer from the phone's existing recovery menu. Do not describe the card as directly booting Linux or as an ISO.
-- [ ] Bundle two Linux payloads inside the installer directory: `cosmos-boot.img` and the ext4 `cosmos-rootfs.img`. The installer writes both into the phone's internal storage; the existing bootloader remains in place.
-- [ ] Package the boot payload as an Android boot image with header v1, 2048-byte pages, a gzip-compressed ARM64 kernel with appended DTB, an initramfs, and no AVB footer. It must fit the 32 MiB Linux boot slot. Include matching kernel modules in the rootfs payload.
-- [ ] Integrate the installer with Planet's `list_installers.sh` recovery interface. Resolve and validate target partitions before writing: install the boot payload into the selected normal Linux boot slot, labelled `DEBIAN_KDE` after installation, and the rootfs payload into the partition named `linux`.
-- [ ] Require the multiboot partition layout before installation. If the required partitions are absent or too small, stop and report the prerequisite; do not silently repartition the phone.
-- [ ] Bundle static ARM64 e2fsck and resize2fs in the recovery installer; check and expand the unmounted Linux filesystem to its existing partition size after payload verification and before booting.
-- [ ] Verify payload checksums before writing and verify the written bytes afterward. Initial rootfs installation replaces the existing contents of `linux`; clearly identify that target before confirmation.
-- [ ] Do not overwrite the stock Android boot partition, Android user data, bootloader partitions, NVRAM, or multiboot configuration during installation.
-- [ ] Keep proprietary radio firmware and per-device Wi-Fi calibration out of Git and public release artifacts. During Linux startup, check for installed files before initializing the radio; when missing, mount Android's vendor and nvdata partitions read-only without journal replay, copy and validate the files locally, then unmount the source partitions before Wi-Fi setup. Recovery must not mount Android partitions for this purpose.
-- [ ] Required radio firmware files are `ROMv4_be_patch_1_0_hdr.bin`, `ROMv4_be_patch_1_1_hdr.bin`, `WIFI_RAM_CODE_6759`, and `WMT_SOC.cfg`; install them under `/lib/firmware` and provide PennyOS's `/etc/firmware/WIFI_RAM_CODE_6759` compatibility link. Install the device's `WIFI` calibration file at `/opt/pennyos/conn/nvram/WIFI` with root-only access.
-- [ ] Validate the release DTB against the target device's vendor DTBO and bootloader memory reservations before flashing. Read the necessary device data locally; do not publish private device dumps.
-- [ ] FAT32 limits each file to less than 4 GiB. If the rootfs payload exceeds that limit, split it into ordered parts and have the installer stream them in order into the target partition without requiring a complete reassembled file on the SD card.
+- [x] Build `CosmOS-<version>-arm64.img.xz` SD installation media.
+- [x] Have writing the image produce a ready-to-use installation card.
+- [x] Launch the installer through the existing recovery menu.
+- [x] Install Linux into the designated internal Linux partitions.
+- [x] Replace the existing Linux installation during a fresh install.
+- [x] Preserve rooted Android during installation.
+- [x] Preserve Android user data during installation.
+- [x] Preserve the bootloader during installation.
+- [x] Preserve device calibration during installation.
+- [x] Preserve the multiboot layout during installation.
+- [x] Report missing target partitions.
+- [x] Report insufficient target-partition space.
+- [x] Identify the target before installation confirmation.
+- [x] Detect corrupted installation payloads.
+- [x] Report failed writes.
+- [x] Expand the installed filesystem to fill its Linux partition.
+- [x] Support rootfs payloads larger than FAT32’s file-size limit.
+- [x] Build images independently of a connected phone.
+- [x] Build images independently of saved phone dumps.
+- [x] Include the networking needed for first-boot setup.
+- [x] Include the readable terminal environment needed for first-boot setup.
+- [x] Include the configuration TUI needed for first-boot setup.
+- [x] Defer Neovim installation until setup.
+- [x] Defer Codex installation until setup.
+- [x] Defer navigation-tool installation until setup.
+- [x] Defer optional-application installation until setup.
+- [x] Download the writable OS checkout during setup.
+- [x] Use the image’s recorded source revision for the initial OS checkout.
 
-## GitHub Release Pipeline
+## Packages & Releases
 
-- [ ] Implement GitHub Actions triggered by version tags.
-- [ ] Derive the release version from the Git tag.
-- [ ] Initialize pinned submodules.
-- [ ] Use GNU Make as the shared build entry point for local builds and GitHub Actions.
-- [ ] Build the ARM64 Linux boot and ext4 rootfs payloads and package them into the SD-card installation image defined above.
-- [ ] During image creation, use Ansible only to install and configure the boot, hardware, network, terminal, and initial-setup environment. Install Codex, navigation tools, and enabled optional applications on the device through Ansible after Wi-Fi and initial configuration; use distribution packages, isolated package-manager environments, or pinned upstream releases/source installs as appropriate. Lazy manages Neovim plugins on the device.
-- [ ] Include first-boot setup infrastructure and the Stow source needed by Kitty. After Wi-Fi and configuration, download the writable OS repository at the image’s recorded source commit and initialize its hardware-source submodule before provisioning.
-- [ ] Embed the release version and source commit.
-- [ ] Validate the installation image's partition table, FAT32 filesystem, installer directory, payload checksums, boot-image format and size, and matching kernel modules. Perform target-device DTBO and memory-reservation checks during installation.
-- [ ] Generate `SHA256SUMS` for the compressed installation image and include payload checksums inside the installer directory.
-- [ ] Attach `CosmOS-<version>-arm64.img.xz` and `SHA256SUMS` to the corresponding GitHub release.
+- [x] Share Make build commands between local builds and GitHub Actions.
+- [x] Trigger release builds with version tags.
+- [x] Allow manually triggering a release build for an existing tag.
+- [x] Derive the release version from the Git tag.
+- [x] Initialize pinned source submodules in the workflow.
+- [x] Build and release the complete SD image through GitHub Actions.
+- [x] Embed the release version in the image.
+- [x] Embed the source commit in the image.
+- [x] Generate SHA-256 release checksums.
+- [x] Configure SD-image uploads to the GitHub release.
+- [x] Configure checksum uploads to the GitHub release.
+- [x] Build kernel Debian packages from the kernel submodule.
+- [x] Build configuration TUI Debian packages.
+- [x] Build Neovim Debian packages from its upstream submodule.
+- [x] Build complete Codex Debian packages from its upstream submodule.
+- [x] Build Discordo Debian packages from its upstream submodule.
+- [x] Publish application packages through the CosmOS APT repository.
+- [x] Publish kernel packages through the CosmOS APT repository.
+- [x] Publish configuration TUI packages through the CosmOS APT repository.
+- [x] Host the signed APT repository on GitHub Pages.
+- [x] Include the CosmOS APT repository configuration in the image.
+- [x] Include the public signing key in the image.
+- [x] Keep the private signing key in GitHub secrets.
+- [x] Install kernel updates through Debian packages.
+- [x] Back up the existing Linux boot image before a kernel update.
+- [x] Preserve installed versioned kernels until explicitly removed.
+
+## Future Experiments
+
+- [ ] Develop a custom fingerprint-reader driver that exposes swipes as Linux input events.
+- [ ] Have the custom fingerprint-reader driver expose taps as Linux input events.
