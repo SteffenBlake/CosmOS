@@ -4,11 +4,19 @@
   gather_facts: false
   vars:
     cosmos_chroot: false
+    username: '{{ cosmos_user }}'
     auto_login: false
     keyboard_layout: cosmos
     keyboard_variant: jp
     hostname: cosmos
     timezone: Etc/UTC
+    nerd_font: UbuntuMono
+    nerd_font_version: v3.5.1
+    nerd_font_checksum: ''
+    wifi_enabled: true
+    wifi_profile: ''
+    enable_sms: false
+    calibre_url: ''
     font_size: 12
     theme: dark
     enable_discord: true
@@ -21,10 +29,119 @@
     cosmos_home: '/home/{{ cosmos_user }}'
     cosmos_repo: '{{ cosmos_home }}/CosmOS'
     cosmos_stow_directory: '{{ cosmos_repo }}/stow'
+    cosmos_packages:
+      base:
+        - stow
+        - cage
+        - wlr-randr
+        - kitty
+        - libwayland-cursor0
+        - libwayland-egl1
+        - login
+        - dbus-user-session
+        - libpam-systemd
+        - libgl1-mesa-dri
+        - libegl1
+        - libgles2
+        - libgbm1
+        - xkb-data
+        - console-setup
+        - kbd
+        - fonts-dejavu-core
+        - fonts-noto-cjk
+        - fonts-noto-mono
+        - sudo
+        - curl
+        - python3
+        - python3-yaml
+        - python3-apt
+        - util-linux
+        - network-manager
+        - wpasupplicant
+        - wireless-regdb
+        - kmod
+        - polkitd
+        - libicu76
+        - libssl3t64
+        - busybox-static
+      controls:
+        - alsa-utils
+        - systemd-zram-generator
+        - brightnessctl
+        - python3-evdev
+      navigation:
+        - git
+        - ripgrep
+        - fd-find
+        - make
+        - gcc
+        - libc6-dev
+        - lazygit
+        - wl-clipboard
+        - aptitude
+        - neovim
+        - codex
+        - ohmyzsh
+        - lazydocker
+        - zsh
+        - zsh-autosuggestions
+        - zsh-syntax-highlighting
+        - bash-completion
+        - gh
+        - openssh-client
+        - openssh-server
+        - docker.io
+        - docker-cli
+        - fzf
+        - mpv
+        - ffmpeg
+        - imagemagick
+        - libnotify-bin
+        - python3-dbus-next
+        - openvpn
+        - network-manager-openvpn
+      email:
+        - aerc
+      budgeting:
+        - hledger
+        - python3-venv
+        - python3-pip
+      reader:
+        - unzip
+      discord:
+        - discordo
+  pre_tasks:
+    - name: Install managed CosmOS commands
+      ansible.builtin.include_role:
+        name: session
+        tasks_from: commands
+
+    - name: Read the configured user's numeric identity
+      ansible.builtin.command:
+        argv: [id, -u, '{{ cosmos_user }}']
+      register: configured_user_id
+      changed_when: false
+      when: not cosmos_chroot | bool
+
+    - name: Set the user service identity
+      ansible.builtin.set_fact:
+        cosmos_uid: '{{ configured_user_id.stdout }}'
+      when: not cosmos_chroot | bool
+
+    - name: Configure the running system package repository
+      ansible.builtin.include_role:
+        name: repository
+      when: not cosmos_chroot | bool
+
+    - name: Read local package versions
+      cosmos_package_state:
+        names: "{{ cosmos_packages.values() | flatten | unique }}"
+      register: cosmos_package_state
+
   roles:
     - base
-    - role: codex
-      when: not cosmos_chroot | bool
+    - role: repository
+      when: cosmos_chroot | bool
     - hardware
     - preferences
     - role: navigation
@@ -32,3 +149,8 @@
     - role: applications
       when: not cosmos_chroot | bool
     - session
+  handlers:
+    - name: Reload systemd definitions
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: not cosmos_chroot | bool

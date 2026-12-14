@@ -1,0 +1,19 @@
+---
+- name: Synchronize managed session and configuration commands
+  cosmos_sync_commands:
+    source_directory: '{{ cosmos_repo }}/bin'
+    destinations:
+      cosmos: /usr/local/bin/cosmos
+      cosmos-session: /usr/local/bin/cosmos-session
+      cosmos-desktop: /usr/local/bin/cosmos-desktop
+      cosmos-terminal: /usr/local/bin/cosmos-terminal
+      cosmos-config: /usr/local/bin/cosmos-config
+      cosmos-test: /usr/local/bin/cosmos-test
+      cosmos-vpn: /usr/local/bin/cosmos-vpn
+      cosmos-notifications: /usr/local/bin/cosmos-notifications
+      cosmos-books: /usr/local/bin/cosmos-books
+      cosmos-budget: /usr/local/bin/cosmos-budget
+      cosmos-mail-notify: /usr/local/bin/cosmos-mail-notify
+      cosmos-rename-user: /usr/local/libexec/cosmos-rename-user
+      cosmos-apply: /usr/local/libexec/cosmos-apply
+

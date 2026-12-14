@@ -61,6 +61,23 @@
     group: '{{ cosmos_user }}'
     mode: '0700'
 
+- name: Install the selected Nerd Font Mono
+  cosmos_nerd_font:
+    home: '{{ cosmos_home }}'
+    asset: '{{ nerd_font }}'
+    version: '{{ nerd_font_version }}'
+    checksum: '{{ nerd_font_checksum }}'
+  register: selected_nerd_font
+  when: not cosmos_chroot | bool
+
+- name: Own the configured user's fonts
+  ansible.builtin.file:
+    path: '{{ cosmos_home }}/.local/share/fonts'
+    owner: '{{ cosmos_user }}'
+    group: '{{ cosmos_user }}'
+    recurse: true
+  when: not cosmos_chroot | bool
+
 - name: Render display preferences outside Stow packages
   ansible.builtin.copy:
     dest: '{{ cosmos_home }}/.config/cosmos/kitty.conf'
@@ -69,6 +86,7 @@
     mode: '0600'
     content: |
       font_size {{ font_size | float }}
+      {{ ('font_family ' + selected_nerd_font.family) if not cosmos_chroot | bool else 'font_family DejaVu Sans Mono' }}
       foreground {{ '#d8dee9' if theme == 'dark' else '#202020' }}
       background {{ '#151820' if theme == 'dark' else '#f5f5f5' }}
 
@@ -118,7 +136,7 @@
 - name: Generate the console keymap for startup
   ansible.builtin.command:
     argv: [setupcon, --keyboard-only, --save-only]
-  changed_when: keyboard_configuration.changed or console_encoding.changed or cosmos_keyboard_symbols.changed
+  when: keyboard_configuration.changed or console_encoding.changed or cosmos_keyboard_symbols.changed
 
 - name: Preserve the kernel console font
   ansible.builtin.systemd_service:

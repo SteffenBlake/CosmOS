@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+"""Forward aerc's received-mail hook to desktop notifications."""
+import os
+import subprocess
+
+def main():
+    sender = os.environ.get('AERC_FROM_NAME', os.environ.get('AERC_FROM_ADDRESS', 'Sender'))
+    summary = 'Mail from ' + sender
+    subprocess.run(
+        ['notify-send', '--app-name=aerc', '--', summary, os.environ.get('AERC_SUBJECT', '')],
+        check=True,
+    )
+
+
+if __name__ == '__main__':
+    main()

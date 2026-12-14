@@ -1,0 +1,262 @@
+#!/usr/bin/env python3
+"""Import SimpleFIN transactions and manage hledger budgets, categories, and savings goals."""
+import argparse
+import base64
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+import fcntl
+from getpass import getpass
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from urllib.parse import unquote, urlencode, urlsplit, urlunsplit
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+
+def configuration_directory():
+    directory = Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home() / '.config'))) / 'cosmos'
+    return directory
+
+
+def read_settings():
+    path = configuration_directory() / 'budgeting.json'
+    return json.loads(path.read_text()) if path.is_file() else {'accounts': {}, 'categories': [], 'goals': {}}
+
+
+def save_json(path, contents):
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps(contents, indent=2) + '\n')
+    temporary.chmod(0o600)
+    temporary.replace(path)
+
+
+def journal_path():
+    data_home = Path(os.environ.get('XDG_DATA_HOME', str(Path.home() / '.local/share')))
+    path = Path(os.environ.get('LEDGER_FILE', str(data_home / 'cosmos/budget.journal'))).expanduser()
+    return path
+
+
+def clean_text(value):
+    return ' '.join(str(value).split()).replace(';', ',')
+
+
+def require_account_name(value):
+    if not re.fullmatch(r'[\w:-]+', value):
+        raise ValueError('Use account names containing letters, numbers, colons, hyphens, or underscores.')
+    return value
+
+
+def amount_text(amount, currency):
+    number = Decimal(amount)
+    if not number.is_finite() or not re.fullmatch(r'[A-Za-z]{3}', currency):
+        raise ValueError('Use a finite amount and a three-letter currency code.')
+    return f'{currency.upper()} {number:f}'
+
+
+def fetch_simplefin(url, method='GET'):
+    parsed = urlsplit(url)
+    if parsed.scheme != 'https':
+        raise ValueError('SimpleFIN connections require HTTPS.')
+    host = parsed.hostname + (f':{parsed.port}' if parsed.port else '')
+    public_url = urlunsplit((parsed.scheme, host, parsed.path, parsed.query, ''))
+    request = Request(public_url, data=b'' if method == 'POST' else None, method=method)
+    if parsed.username:
+        credentials = f'{unquote(parsed.username)}:{unquote(parsed.password or "")}'
+        token = base64.b64encode(credentials.encode()).decode()
+        request.add_unredirected_header('Authorization', 'Basic ' + token)
+    with urlopen(request, timeout=30) as response:
+        return response.read()
+
+
+def connect_simplefin():
+    token = getpass('SimpleFIN setup token: ')
+    claim_url = base64.b64decode(token, validate=True).decode().strip()
+    access_url = fetch_simplefin(claim_url, method='POST').decode().strip()
+    if not access_url.startswith('https://'):
+        raise ValueError('SimpleFIN returned an invalid access URL.')
+    save_json(configuration_directory() / 'simplefin.json', {'access_url': access_url})
+    print('SimpleFIN connected. Run cosmos-budget accounts to map your accounts, then cosmos-budget sync.')
+
+
+def read_remote_accounts():
+    credentials = configuration_directory() / 'simplefin.json'
+    if not credentials.is_file():
+        raise ValueError('Connect SimpleFIN first with cosmos-budget connect.')
+    access_url = json.loads(credentials.read_text())['access_url']
+    start = int((datetime.now(timezone.utc) - timedelta(days=90)).timestamp())
+    payload = json.loads(fetch_simplefin(access_url.rstrip('/') + '/accounts?' + urlencode({'start-date': start})))
+    errors = payload.get('errors', [])
+    if errors:
+        raise ValueError('SimpleFIN reported account errors. Check your SimpleFIN Bridge connection status.')
+    return payload['accounts']
+
+
+def category_for_transaction(settings, description, amount):
+    for rule in settings['categories']:
+        if re.search(rule['pattern'], description, re.IGNORECASE):
+            return require_account_name(rule['account'])
+    return 'income:uncategorized' if amount > 0 else 'expenses:uncategorized'
+
+
+def transaction_entry(account, transaction, settings):
+    description = clean_text(transaction.get('description', 'Transaction'))
+    amount = Decimal(transaction['amount'])
+    currency = account['currency']
+    default_name = re.sub(r'[^\w-]', '-', account['name']).strip('-') or 'bank'
+    bank_account = require_account_name(settings['accounts'].get(account['id'], 'assets:bank:' + default_name))
+    category = category_for_transaction(settings, description, amount)
+    identifier = hashlib.sha256((account['id'] + '\0' + transaction['id']).encode()).hexdigest()
+    date = datetime.fromtimestamp(transaction['posted'], timezone.utc).strftime('%Y-%m-%d')
+    return identifier, (
+        f'\n{date} {description}\n    ; simplefin: {identifier}\n'
+        f'    {bank_account}  {amount_text(str(amount), currency)}\n    {category}\n'
+    )
+
+
+def sync_transactions(settings):
+    accounts = read_remote_accounts()
+    entries = [
+        transaction_entry(account, transaction, settings)
+        for account in accounts for transaction in account.get('transactions', [])
+    ]
+    with journal_path().open('r+') as journal:
+        fcntl.flock(journal, fcntl.LOCK_EX)
+        existing = set(re.findall(r'; simplefin: ([a-f0-9]{64})', journal.read()))
+        new_entries = []
+        for identifier, entry in entries:
+            if identifier not in existing:
+                new_entries.append(entry)
+                existing.add(identifier)
+        journal.seek(0, os.SEEK_END)
+        journal.write(''.join(new_entries))
+        journal.flush()
+        os.fsync(journal.fileno())
+    print(f'Imported {len(new_entries)} transactions from {len(accounts)} accounts.')
+
+
+def save_monthly_budget(account, amount, currency):
+    account = require_account_name(account)
+    budgets = journal_path().with_name('budgets.journal')
+    settings = read_settings()
+    settings.setdefault('budgets', {})[account] = amount_text(amount, currency)
+    save_json(configuration_directory() / 'budgeting.json', settings)
+    budgets.write_text(''.join(
+        f'~ monthly\n    {name}  {value}\n    assets:budget\n\n'
+        for name, value in settings['budgets'].items()
+    ))
+    journal = journal_path()
+    include = 'include budgets.journal\n'
+    if include not in journal.read_text():
+        with journal.open('a') as destination:
+            destination.write('\n' + include)
+
+
+def run_report(name):
+    reports = {
+        'spending': ['balance', 'expenses', '--monthly'],
+        'income': ['incomestatement'], 'balances': ['balancesheet'],
+        'budget': ['balance', 'expenses', '--budget', '--monthly'],
+    }
+    return subprocess.call(['hledger', '-f', str(journal_path()), *reports[name]])
+
+
+def show_goals(settings):
+    for name, goal in settings['goals'].items():
+        balance = subprocess.check_output(
+            [
+                'hledger', '-f', str(journal_path()), 'balance', goal['account'],
+                '--flat', '--no-total', '--format=%(total)',
+            ],
+            text=True,
+        ).strip()
+        print(f"{name}: {balance or '0'} / {goal['currency']} {goal['amount']} ({goal['account']})")
+
+
+def parse_arguments():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest='action', required=True)
+    for action in ('connect', 'accounts', 'sync', 'goals'):
+        commands.add_parser(action)
+    mapping = commands.add_parser('map')
+    mapping.add_argument('identifier')
+    mapping.add_argument('account')
+    category = commands.add_parser('categorize')
+    category.add_argument('pattern')
+    category.add_argument('account')
+    budget = commands.add_parser('budget')
+    budget.add_argument('account')
+    budget.add_argument('amount')
+    budget.add_argument('currency', nargs='?', default='CAD')
+    goal = commands.add_parser('goal')
+    goal.add_argument('name')
+    goal.add_argument('amount')
+    goal.add_argument('account')
+    goal.add_argument('currency', nargs='?', default='CAD')
+    report = commands.add_parser('report')
+    report.add_argument('name', choices=['spending', 'income', 'balances', 'budget'])
+    return parser.parse_args()
+
+
+def main():
+    os.umask(0o077)
+    arguments = parse_arguments()
+    configuration_directory().mkdir(parents=True, exist_ok=True, mode=0o700)
+    journal = journal_path()
+    journal.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    journal.touch(exist_ok=True)
+    settings = read_settings()
+    if arguments.action == 'connect':
+        connect_simplefin()
+    elif arguments.action == 'accounts':
+        for account in read_remote_accounts():
+            print(account['id'], clean_text(account['name']), account['currency'])
+    elif arguments.action == 'sync':
+        sync_transactions(settings)
+    elif arguments.action == 'report':
+        raise SystemExit(run_report(arguments.name))
+    elif arguments.action == 'goals':
+        show_goals(settings)
+    elif arguments.action == 'budget':
+        save_monthly_budget(arguments.account, arguments.amount, arguments.currency)
+    else:
+        update_settings(arguments, settings)
+
+
+def update_settings(arguments, settings):
+    account = require_account_name(arguments.account)
+    if arguments.action == 'map':
+        settings['accounts'][arguments.identifier] = account
+    elif arguments.action == 'categorize':
+        re.compile(arguments.pattern)
+        settings['categories'].append({'pattern': arguments.pattern, 'account': account})
+    elif arguments.action == 'goal':
+        amount_text(arguments.amount, arguments.currency)
+        settings['goals'][arguments.name] = {
+            'amount': arguments.amount, 'account': account, 'currency': arguments.currency,
+        }
+    save_json(configuration_directory() / 'budgeting.json', settings)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except HTTPError as error:
+        print(f'SimpleFIN request failed: HTTP {error.code}.', file=sys.stderr)
+        raise SystemExit(1)
+    except (URLError, TimeoutError):
+        print('SimpleFIN could not be reached. Check your network connection.', file=sys.stderr)
+        raise SystemExit(1)
+    except ValueError as error:
+        print(str(error), file=sys.stderr)
+        raise SystemExit(1)
+    except OSError as error:
+        print(f'Budgeting failed: {error.strerror}.', file=sys.stderr)
+        raise SystemExit(1)
+    except Exception as error:
+        print(f'Budgeting failed: {type(error).__name__}. Check your private budgeting configuration.', file=sys.stderr)
+        raise SystemExit(1)

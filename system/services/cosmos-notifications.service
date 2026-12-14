@@ -1,0 +1,11 @@
+[Unit]
+Description=CosmOS desktop notifications
+After=dbus.service
+
+[Service]
+ExecStart=/usr/local/bin/cosmos-notifications serve
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

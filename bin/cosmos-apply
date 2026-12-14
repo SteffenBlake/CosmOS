@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 import pwd
-import shlex
+import re
 import subprocess
 import sys
 
@@ -16,7 +16,7 @@ import yaml
 def log_event(log, message):
     line = f'{datetime.now(timezone.utc).isoformat(timespec="seconds")} {message}'
     print(line, flush=True)
-    log.write(line + '\n')
+    log.write(re.sub(r'\x1b\[[0-9;]*m', '', line) + '\n')
     log.flush()
 
 
@@ -68,9 +68,9 @@ def apply_preferences(log, account):
         raise SystemExit('Invalid preferences')
     environment = os.environ.copy()
     environment.update(
-        ANSIBLE_DISPLAY_OK_HOSTS='false',
-        ANSIBLE_DISPLAY_SKIPPED_HOSTS='false',
-        ANSIBLE_NOCOLOR='true',
+        ANSIBLE_STDOUT_CALLBACK='cosmos',
+        ANSIBLE_CALLBACK_PLUGINS=str(repository / 'ansible/callback_plugins'),
+        COSMOS_LOG_COLOR='1' if sys.stdout.isatty() and 'NO_COLOR' not in os.environ else '0',
     )
     command = [
         'ansible-playbook', '-i', 'localhost,', '-c', 'local',
@@ -79,20 +79,6 @@ def apply_preferences(log, account):
     log_event(log, 'Applying CosmOS preferences through Ansible.')
     run_logged_command(log, command, environment)
     log_event(log, 'Ansible finished successfully.')
-
-
-def install_neovim_plugins(log, account):
-    home = Path(pwd.getpwnam(account['username']).pw_dir)
-    repository = home / 'CosmOS'
-    log_event(log, f"Installing missing Neovim plugins through Lazy as {account['username']}.")
-    run_logged_command(
-        log,
-        [
-            'runuser', '--login', account['username'], '--command',
-            shlex.join(['bash', str(repository / 'tools/sync-neovim')]),
-        ],
-    )
-    log_event(log, 'Neovim plugins installed successfully.')
 
 
 def complete_first_boot(log):
@@ -140,7 +126,6 @@ def main():
         try:
             download_initial_repository(log, account)
             apply_preferences(log, account)
-            install_neovim_plugins(log, account)
             if secret:
                 subprocess.run(['chpasswd'], input=account['username'] + ':' + secret + '\n', text=True, check=True)
                 log_event(log, 'Account password updated.')

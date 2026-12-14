@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+profiles=()
+while IFS=: read -r uuid type; do
+  [[ $type == vpn ]] || continue
+  service=$(nmcli -g vpn.service-type connection show "$uuid")
+  if [[ $service == org.freedesktop.NetworkManager.openvpn ]]; then
+    profiles+=("$uuid")
+  fi
+done < <(nmcli --terse --fields UUID,TYPE connection show)
+if (( ${#profiles[@]} == 0 )); then
+  printf 'Import an OpenVPN profile first:\n  nmcli connection import type openvpn file /path/to/profile.ovpn\n'
+  exit 1
+fi
+profile=${profiles[0]}
+if (( ${#profiles[@]} > 1 )); then
+  names=()
+  for uuid in "${profiles[@]}"; do
+    names+=("$(nmcli -g connection.id connection show "$uuid")")
+  done
+  PS3='OpenVPN profile (Ctrl+C cancels): '
+  select name in "${names[@]}"; do
+    if [[ $REPLY =~ ^[0-9]+$ ]] && (( REPLY >= 1 && REPLY <= ${#profiles[@]} )); then
+      profile=${profiles[REPLY-1]}
+      break
+    fi
+  done
+fi
+if nmcli -g UUID connection show --active | grep -Fxq "$profile"; then
+  exec nmcli --ask connection down "$profile"
+fi
+exec nmcli --ask connection up "$profile"

@@ -4,11 +4,20 @@ using Terminal.Gui;
 public sealed class SetupWindow : Window
 {
     private readonly TextField fontSizeInput;
+    private readonly CosmoComboBox nerdFontInput = new() { X = 22, Y = 1, Width = 40, Height = 10 };
+    private IReadOnlyList<NerdFontRelease> fonts;
+    private readonly TextField calibreUrlInput;
+    private readonly CheckBox smsInput;
+    private readonly CheckBox wifiEnabledInput;
+    private readonly CosmoComboBox wifiProfileInput = new() { X = 22, Y = 3, Width = 45, Height = 10 };
+    private readonly IReadOnlyList<NetworkProfile> wifiProfiles;
     private readonly RadioGroup themeInput;
-    private readonly ComboBox keyboardLayoutInput;
+    private readonly CosmoComboBox keyboardLayoutInput;
     private readonly IReadOnlyList<KeyboardLayout> keyboardLayouts;
     private readonly TextField hostnameInput;
-    private readonly TextField timezoneInput;
+    private readonly TextField usernameInput;
+    private readonly CosmoComboBox timezoneInput;
+    private readonly IReadOnlyList<string> timezones;
     private readonly TextField passwordInput = CreateTextInput("", 5, secret: true);
     private readonly TextField passwordConfirmationInput = CreateTextInput("", 7, secret: true);
     private readonly CheckBox autoLoginInput;
@@ -25,13 +34,34 @@ public sealed class SetupWindow : Window
         : base("CosmOS — first steps")
     {
         this.submit = submit;
+        var savedFont = new NerdFontRelease
+        (
+            preferences.NerdFont, preferences.NerdFontVersion, preferences.NerdFontChecksum
+        );
+        fonts = NerdFonts.ReadCatalog()
+            .Where(font => font.Asset != preferences.NerdFont)
+            .Append(savedFont)
+            .OrderBy(font => font.Asset)
+            .ToList();
+        calibreUrlInput = CreateTextInput(preferences.CalibreUrl, 1);
+        calibreUrlInput.Width = 50;
+        smsInput = CreateApplicationToggle("SMS (reserved)", preferences.EnableSms, 9);
+        wifiEnabledInput = new CheckBox("Enable Wi-Fi", preferences.WifiEnabled) { X = 1, Y = 1 };
+        wifiProfiles = NetworkProfiles.ReadSavedWifi();
+        wifiProfileInput.SetSource(new[] { "Automatic" }.Concat(wifiProfiles.Select(profile => profile.Name)).ToList());
+        var selectedWifiProfile = wifiProfiles.ToList().FindIndex(
+            profile => profile.Uuid == preferences.WifiProfile
+        );
+        wifiProfileInput.SelectedItem = selectedWifiProfile + 1;
+        SetFontChoices(preferences.NerdFont);
         ConfigureWindow();
         ColorScheme = CreatePalette();
         ApplyApplicationPalette(ColorScheme);
         (fontSizeInput, themeInput) = CreateDisplayInputs(preferences);
         (keyboardLayouts, keyboardLayoutInput) = CreateKeyboardLayoutInput(preferences);
         hostnameInput = CreateTextInput(preferences.Hostname, 1);
-        timezoneInput = CreateTextInput(preferences.Timezone, 3);
+        usernameInput = CreateTextInput(preferences.Username, 13);
+        (timezones, timezoneInput) = CreateTimezoneInput(preferences);
         autoLoginInput = new CheckBox("Automatic login", preferences.AutoLogin)
         {
             X = 1,
@@ -68,12 +98,12 @@ public sealed class SetupWindow : Window
         return (fontSizeInput, themeInput);
     }
 
-    private static (IReadOnlyList<KeyboardLayout> Layouts, ComboBox Input) CreateKeyboardLayoutInput(
+    private static (IReadOnlyList<KeyboardLayout> Layouts, CosmoComboBox Input) CreateKeyboardLayoutInput(
         Preferences preferences
     )
     {
         var keyboardLayouts = KeyboardLayouts.ReadInstalledAndCurrentLayouts();
-        var keyboardLayoutInput = new ComboBox
+        var keyboardLayoutInput = new CosmoComboBox
         {
             X = 22,
             Y = 11,
@@ -87,14 +117,46 @@ public sealed class SetupWindow : Window
         return (keyboardLayouts, keyboardLayoutInput);
     }
 
+    private static (IReadOnlyList<string> Timezones, CosmoComboBox Input) CreateTimezoneInput(Preferences preferences)
+    {
+        var timezones = SystemTimezones.ReadInstalled(preferences.Timezone);
+        var timezoneInput = new CosmoComboBox
+        {
+            X = 22,
+            Y = 3,
+            Width = 52,
+            Height = 7
+        };
+        timezoneInput.SetSource(timezones.ToList());
+        timezoneInput.SelectedItem = timezones.ToList().IndexOf(preferences.Timezone);
+        return (timezones, timezoneInput);
+    }
+
+    private static TabView.Tab CreateTab(string title, View form)
+    {
+        form.Width = Dim.Fill();
+        form.Height = Dim.Fill();
+        // TabView flattens one level; retain the form's independent focus order.
+        var container = new View
+        {
+            Width = Dim.Fill(),
+            Height = Dim.Fill()
+        };
+        container.Add(form);
+        return new TabView.Tab(title, container);
+    }
+
     private (TabView Tabs, TabView.Tab[] Pages) CreateTabs(string section)
     {
         var pages = new[]
         {
-            new TabView.Tab("Welcome", CreateWelcomeView()),
-            new TabView.Tab("Display", CreateDisplayView()),
-            new TabView.Tab("System", CreateSystemView()),
-            new TabView.Tab("Applications", CreateApplicationsView())
+            CreateTab("Welcome", CreateWelcomeView()),
+            CreateTab("Display", CreateDisplayView()),
+            CreateTab("System", CreateSystemView()),
+            CreateTab("Applications", CreateApplicationsView()),
+            CreateTab("Font", CreateFontView()),
+            CreateTab("Network", CreateNetworkView()),
+            CreateTab("Services", CreateServicesView())
         };
         var tabs = new TabView
         {
@@ -112,6 +174,9 @@ public sealed class SetupWindow : Window
             "display" => 1,
             "system" => 2,
             "applications" => 3,
+            "font" => 4,
+            "network" => 5,
+            "services" => 6,
             _ => 0
         };
         tabs.SelectedTab = pages[selectedTabIndex];
@@ -173,7 +238,7 @@ public sealed class SetupWindow : Window
         view.Add(
             CreateLabel(
                 "Welcome to CosmOS\n\nSet your display, system and application preferences.\n\n"
-                + "Finish saves your settings.",
+                + "Save and Apply saves your settings, then applies them after this window closes.",
                 1
             )
         );
@@ -197,7 +262,9 @@ public sealed class SetupWindow : Window
         view.Add(CreateLabel("Confirm password:", 7), passwordConfirmationInput);
         view.Add(autoLoginInput);
         view.Add(CreateLabel("Keyboard layout:", 11), keyboardLayoutInput);
-        view.Add(CreateLabel("Graphical keyboard changes take effect next session.", 19));
+        view.Add(CreateLabel("Username:", 13), usernameInput);
+        view.Add(CreateLabel("Username changes take effect after reboot.", 15));
+        view.Add(CreateLabel("Graphical keyboard changes take effect next session.", 17));
         return view;
     }
 
@@ -211,7 +278,54 @@ public sealed class SetupWindow : Window
                 1
             )
         );
-        view.Add(discordInput, emailInput, readerInput, budgetingInput, calculatorInput);
+        view.Add(discordInput, emailInput, readerInput, budgetingInput, calculatorInput, smsInput);
+        return view;
+    }
+
+    private void SetFontChoices(string selected)
+    {
+        nerdFontInput.SetSource(fonts.Select(font => font.Asset).ToList());
+        nerdFontInput.SelectedItem = Math.Max(0, fonts.ToList().FindIndex(font => font.Asset == selected));
+    }
+
+    private View CreateFontView()
+    {
+        var view = new View();
+        var refresh = new Button("Refresh font list") { X = 1, Y = 13 };
+        refresh.Clicked += RefreshFonts;
+        view.Add(CreateLabel("Nerd Font Mono:", 1), nerdFontInput, refresh);
+        view.Add(CreateLabel("Save and Apply downloads the selected font.", 15));
+        return view;
+    }
+
+    private void RefreshFonts()
+    {
+        try
+        {
+            var selected = nerdFontInput.SelectedItem >= 0 ? fonts[nerdFontInput.SelectedItem].Asset : "UbuntuMono";
+            fonts = NerdFonts.RefreshCatalog();
+            SetFontChoices(selected);
+        }
+        catch (Exception error)
+        {
+            MessageBox.ErrorQuery("Fonts", error.Message, "OK");
+        }
+    }
+
+    private View CreateNetworkView()
+    {
+        var view = new View();
+        view.Add(wifiEnabledInput);
+        view.Add(CreateLabel("Saved Wi-Fi:", 3), wifiProfileInput);
+        view.Add(CreateLabel("Add networks through System → Wi-Fi (nmtui).", 14));
+        return view;
+    }
+
+    private View CreateServicesView()
+    {
+        var view = new View();
+        view.Add(CreateLabel("Calibre OPDS URL:", 1), calibreUrlInput);
+        view.Add(CreateLabel("Example: http://server:8080/opds", 3));
         return view;
     }
 
@@ -228,15 +342,21 @@ public sealed class SetupWindow : Window
     {
         var back = CreateButton("_Back", 1);
         var next = CreateButton("_Next", 14);
-        var finish = CreateButton("_Finish", 27);
-        var exit = CreateButton("_Exit", 42);
+        var saveAndApply = CreateButton("_Save and Apply", 27);
+        var cancel = CreateButton("_Cancel", 49);
         back.Clicked += () => MoveTab(-1);
         next.Clicked += () => MoveTab(1);
-        finish.Clicked += Finish;
-        exit.Clicked += () => Application.RequestStop();
+        saveAndApply.Clicked += SavePreferences;
+        cancel.Clicked += () => Application.RequestStop();
         KeyPress += key =>
         {
-            if (MostFocused is TextField || keyboardLayoutInput.HasFocus)
+            if (MoveInputFocus(key.KeyEvent.Key))
+            {
+                key.Handled = true;
+                return;
+            }
+            if (MostFocused is TextField || keyboardLayoutInput.HasFocus || timezoneInput.HasFocus
+                || nerdFontInput.HasFocus || wifiProfileInput.HasFocus)
             {
                 return;
             }
@@ -244,8 +364,8 @@ public sealed class SetupWindow : Window
             {
                 (Key)'b' or (Key)'B' => back,
                 (Key)'n' or (Key)'N' => next,
-                (Key)'f' or (Key)'F' => finish,
-                (Key)'e' or (Key)'E' => exit,
+                (Key)'s' or (Key)'S' => saveAndApply,
+                (Key)'c' or (Key)'C' => cancel,
                 _ => null
             };
             if (button is null)
@@ -255,7 +375,35 @@ public sealed class SetupWindow : Window
             key.Handled = true;
             button.OnClicked();
         };
-        Add(back, next, finish, exit);
+        Add(back, next, saveAndApply, cancel);
+    }
+
+    private bool MoveInputFocus(Key key)
+    {
+        if (key is not (Key.CursorUp or Key.CursorDown))
+        {
+            return false;
+        }
+        if (keyboardLayoutInput.IsListOpen || timezoneInput.IsListOpen
+            || nerdFontInput.IsListOpen || wifiProfileInput.IsListOpen)
+        {
+            return false;
+        }
+        if (MostFocused is RadioGroup)
+        {
+            return false;
+        }
+        var form = tabs.SelectedTab.View;
+        var focusedAncestor = MostFocused;
+        while (focusedAncestor is not null && focusedAncestor != form)
+        {
+            focusedAncestor = focusedAncestor.SuperView;
+        }
+        if (focusedAncestor is null)
+        {
+            return false;
+        }
+        return key == Key.CursorUp ? form.FocusPrev() : form.FocusNext();
     }
 
     private void MoveTab(int direction)
@@ -274,16 +422,28 @@ public sealed class SetupWindow : Window
         {
             throw new Exception("Choose a keyboard layout from the list.");
         }
+        if (timezoneInput.SelectedItem < 0)
+        {
+            throw new Exception("Choose a timezone from the list.");
+        }
         var keyboard = keyboardLayouts[keyboardLayoutInput.SelectedItem];
         return new Preferences
         {
+            Username = usernameInput.Text.ToString() ?? "",
+            NerdFont = fonts[nerdFontInput.SelectedItem].Asset,
+            NerdFontVersion = fonts[nerdFontInput.SelectedItem].Version,
+            NerdFontChecksum = fonts[nerdFontInput.SelectedItem].Checksum,
+            EnableSms = smsInput.Checked,
+            CalibreUrl = calibreUrlInput.Text.ToString() ?? "",
+            WifiEnabled = wifiEnabledInput.Checked,
+            WifiProfile = wifiProfileInput.SelectedItem > 0 ? wifiProfiles[wifiProfileInput.SelectedItem - 1].Uuid : "",
             KeyboardLayout = keyboard.Layout,
             KeyboardVariant = keyboard.Variant,
             AutoLogin = autoLoginInput.Checked,
             FontSize = fontSize,
             Theme = themeInput.SelectedItem == 1 ? "light" : "dark",
             Hostname = hostnameInput.Text.ToString() ?? "",
-            Timezone = timezoneInput.Text.ToString() ?? "",
+            Timezone = timezones[timezoneInput.SelectedItem],
             EnableDiscord = discordInput.Checked,
             EnableEmail = emailInput.Checked,
             EnableReader = readerInput.Checked,
@@ -310,7 +470,7 @@ public sealed class SetupWindow : Window
         return password;
     }
 
-    private void Finish()
+    private void SavePreferences()
     {
         try
         {

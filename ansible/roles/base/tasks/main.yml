@@ -5,54 +5,19 @@
     dest: /etc/systemd/system/console-setup.service
     state: link
     force: true
+  notify: Reload systemd definitions
 
-- name: Install only the boot and setup software
-  ansible.builtin.apt:
-    name:
-      - stow
-      - cage
-      - wlr-randr
-      - kitty
-      - libwayland-cursor0
-      - libwayland-egl1
-      - login
-      - dbus-user-session
-      - libpam-systemd
-      - libgl1-mesa-dri
-      - libegl1
-      - libgles2
-      - libgbm1
-      - xkb-data
-      - console-setup
-      - kbd
-      - fonts-dejavu-core
-      - sudo
-      - curl
-      - python3
-      - python3-yaml
-      - util-linux
-      - network-manager
-      - wpasupplicant
-      - wireless-regdb
-      - kmod
-      - polkitd
-      - libicu76
-      - libssl3t64
-      - busybox-static
-    state: present
-    install_recommends: false
-    update_cache: true
-    cache_valid_time: 3600
+- name: Install boot and setup software
+  ansible.builtin.include_role:
+    name: packages
+  vars:
+    requested_packages: '{{ cosmos_packages.base }}'
 
 - name: Install post-setup system controls
-  ansible.builtin.apt:
-    name: [alsa-utils, brightnessctl]
-    state: present
-    install_recommends: false
-  when: not cosmos_chroot | bool
-
-- name: Install current stable Neovim
-  ansible.builtin.import_tasks: neovim.yml
+  ansible.builtin.include_role:
+    name: packages
+  vars:
+    requested_packages: '{{ cosmos_packages.controls }}'
   when: not cosmos_chroot | bool
 
 - name: Create the network configuration group
@@ -63,14 +28,13 @@
 - name: Create the system user
   ansible.builtin.user:
     name: '{{ cosmos_user }}'
-    shell: /bin/bash
-    groups: video,input,render,netdev,sudo
+    shell: "{{ '/bin/bash' if cosmos_chroot | bool else omit }}"
+    groups: video,input,render,netdev,sudo,adm
     append: true
     create_home: true
     password: '{{ cosmos_account.password_hash }}'
     update_password: "{{ 'always' if cosmos_chroot | bool else 'on_create' }}"
   no_log: true
-
 
 - name: Require a password change for the image's default password
   ansible.builtin.command:

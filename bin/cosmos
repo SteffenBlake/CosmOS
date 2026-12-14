@@ -4,9 +4,11 @@ source /etc/cosmos/account.env
 repo=${COSMOS_REPO:-$COSMOS_HOME/CosmOS}
 case "${1:-}" in
   version) cat /etc/cosmos-release ;;
+  vpn) shift; exec /usr/local/bin/cosmos-vpn "$@" ;;
+  test) shift; exec /usr/local/bin/cosmos-test "$@" ;;
   reboot) exec systemctl --no-ask-password reboot ;;
   shutdown) exec systemctl --no-ask-password poweroff ;;
-  config) shift; exec /usr/local/libexec/cosmos-setup "$@" ;;
+  config) shift; exec /usr/local/bin/cosmos-config "$@" ;;
   edit) exec nvim "$repo" ;;
   apply)
     shift
@@ -21,5 +23,5 @@ case "${1:-}" in
       exec sudo -n /usr/local/libexec/cosmos-apply "$@"
     fi
     ;;
-  *) echo 'Commands: cosmos version | config | edit | apply | reboot | shutdown' >&2; exit 2 ;;
+  *) echo 'Commands: cosmos version | config | edit | apply | vpn | test | reboot | shutdown' >&2; exit 2 ;;
 esac

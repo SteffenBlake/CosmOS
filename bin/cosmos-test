@@ -1,0 +1,357 @@
+#!/usr/bin/env python3
+"""Run interactive hardware diagnostics and save a structured report."""
+from contextlib import closing
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import select
+import shutil
+import subprocess
+import sys
+import termios
+import tempfile
+import time
+import tty
+import uuid
+
+
+class DiagnosticFailure(Exception):
+    pass
+
+
+def wait_for_diagnostic_command(process, allow_skip):
+    deadline = time.monotonic() + 15
+    while process.poll() is None:
+        skipped = allow_skip and read_key(0.1) == 's'
+        if skipped or time.monotonic() > deadline:
+            process.kill()
+            process.wait()
+            raise DiagnosticFailure('Skipped by user' if skipped else 'Command timed out')
+        if not allow_skip:
+            time.sleep(0.1)
+
+
+def run_command(arguments, allow_skip=True):
+    with tempfile.TemporaryFile(mode='w+') as output:
+        with subprocess.Popen(arguments, stdout=output, stderr=output, stdin=subprocess.DEVNULL, text=True) as process:
+            wait_for_diagnostic_command(process, allow_skip)
+            output.seek(0)
+            contents = output.read().strip()
+            if process.returncode:
+                raise DiagnosticFailure(contents or str(arguments))
+            return contents
+
+
+def read_file(path):
+    try:
+        return path.read_text().strip() if path.is_file() else None
+    except OSError as error:
+        return str(error)
+
+
+def read_hardware_state():
+    return {
+        'kernel': os.uname().release,
+        'modules': read_file(Path('/proc/modules')),
+        'input_devices': read_file(Path('/proc/bus/input/devices')),
+        'power_supplies': {
+            path.name: read_file(path / 'uevent') for path in Path('/sys/class/power_supply').glob('*')
+        },
+        'backlights': {
+            path.name: {
+                'brightness': read_file(path / 'brightness'),
+                'maximum': read_file(path / 'max_brightness'),
+            }
+            for path in Path('/sys/class/backlight').glob('*')
+        },
+    }
+
+
+def read_key(timeout=None, preserve_case=False):
+    if not select.select([sys.stdin], [], [], timeout)[0]:
+        return None
+    key = sys.stdin.read(1)
+    return key if preserve_case else key.lower()
+
+
+def require_user_confirmation(message):
+    print(message + ' [P]ass / [F]ail / [S]kip', flush=True)
+    while True:
+        key = read_key()
+        if key == 'p':
+            return
+        if key in ('f', 's'):
+            raise DiagnosticFailure('Skipped by user' if key == 's' else 'Failed by user')
+
+
+def open_touchscreen():
+    from evdev import InputDevice, ecodes, list_devices
+    for filename in list_devices():
+        device = InputDevice(filename)
+        axes = device.capabilities().get(ecodes.EV_ABS, [])
+        axis_codes = {axis[0] for axis in axes}
+        if ecodes.ABS_MT_POSITION_X in axis_codes and ecodes.ABS_MT_POSITION_Y in axis_codes:
+            return device
+        device.close()
+    raise DiagnosticFailure('No multitouch input device is available')
+
+
+def consume_touch_events(device, sample):
+    from evdev import ecodes
+    for event in device.read():
+        if event.type == ecodes.EV_ABS:
+            sample[event.code] = event.value
+        if event.type == ecodes.EV_KEY and event.code == ecodes.BTN_TOUCH:
+            sample['contact'] = bool(event.value)
+        if event.type == ecodes.EV_ABS and event.code == ecodes.ABS_MT_TRACKING_ID:
+            sample['contact'] = event.value >= 0
+        if event.type == ecodes.EV_SYN and event.code == ecodes.SYN_REPORT and sample['contact']:
+            return sample[ecodes.ABS_MT_POSITION_X], sample[ecodes.ABS_MT_POSITION_Y]
+    return None
+
+
+def read_touch(device, timeout_seconds=30):
+    from evdev import ecodes
+    deadline = time.monotonic() + timeout_seconds
+    sample = {
+        ecodes.ABS_MT_POSITION_X: device.absinfo(ecodes.ABS_MT_POSITION_X).value,
+        ecodes.ABS_MT_POSITION_Y: device.absinfo(ecodes.ABS_MT_POSITION_Y).value,
+        'contact': False,
+    }
+    while time.monotonic() < deadline:
+        readable, _, _ = select.select([device.fd, sys.stdin], [], [], 0.2)
+        if sys.stdin in readable and read_key(0) == 's':
+            raise DiagnosticFailure('Skipped by user')
+        if device.fd not in readable:
+            continue
+        coordinates = consume_touch_events(device, sample)
+        if coordinates is not None:
+            return coordinates
+    raise DiagnosticFailure('No touch received within 30 seconds')
+
+
+def touch_target(name, expected_x, expected_y, details):
+    from evdev import ecodes
+    columns, rows = shutil.get_terminal_size()
+    column = max(1, round(expected_x * (columns - 1)) + 1)
+    row = max(2, round(expected_y * (rows - 2)) + 1)
+    print(f'\033[2J\033[HTouch {name}: + target. Press S to skip.', end='', flush=True)
+    print(f'\033[{row};{column}H+\033[{rows};1H', end='', flush=True)
+    details['expected'] = {'x': expected_x, 'y': expected_y}
+    with closing(open_touchscreen()) as device:
+        details['device'] = device.path
+        details['device_name'] = device.name
+        observed_x, observed_y = read_touch(device)
+        x_range = device.absinfo(ecodes.ABS_MT_POSITION_X)
+        y_range = device.absinfo(ecodes.ABS_MT_POSITION_Y)
+    normalized_x = (observed_x - x_range.min) / max(1, x_range.max - x_range.min)
+    normalized_y = (observed_y - y_range.min) / max(1, y_range.max - y_range.min)
+    details.update(
+        expected={'x': expected_x, 'y': expected_y},
+        observed={'x': normalized_x, 'y': normalized_y},
+        raw={'x': observed_x, 'y': observed_y},
+        tolerance=0.15,
+    )
+    if abs(normalized_x - expected_x) > 0.15 or abs(normalized_y - expected_y) > 0.15:
+        raise DiagnosticFailure('Touch coordinates differ from the displayed target')
+
+
+def exercise_backlight(device_class, details):
+    directory = Path('/sys/class/backlight') if device_class == 'display' else Path('/sys/class/leds')
+    devices = list(directory.glob('*' if device_class == 'display' else '*kbd*backlight*'))
+    if not devices:
+        raise DiagnosticFailure(f'No {device_class} backlight device is available')
+    device = devices[0]
+    original = read_file(device / 'brightness')
+    details.update(device=device.name, original_brightness=original)
+    try:
+        for percent in (20, 80):
+            run_command(['brightnessctl', '--device', device.name, 'set', f'{percent}%'])
+            require_user_confirmation(f'{device_class} brightness is now {percent}%. Does it look correct?')
+    finally:
+        run_command(['brightnessctl', '--device', device.name, 'set', original], allow_skip=False)
+
+
+def inspect_battery(details):
+    batteries = [
+        path for path in Path('/sys/class/power_supply').glob('*') if read_file(path / 'type') == 'Battery'
+    ]
+    if not batteries:
+        raise DiagnosticFailure('No battery power supply is exposed')
+    battery = batteries[0]
+    details.update(device=battery.name, capacity=read_file(battery / 'capacity'), status=read_file(battery / 'status'))
+    if details['capacity'] is None or details['status'] is None:
+        raise DiagnosticFailure('Battery capacity or charging status is missing')
+
+
+def inspect_wifi(details):
+    details['devices'] = run_command(['nmcli', '-t', '-f', 'TYPE,STATE', 'device'])
+    if not any(line.startswith('wifi:') for line in details['devices'].splitlines()):
+        raise DiagnosticFailure('NetworkManager exposes no Wi-Fi adapter')
+
+
+def inspect_audio(details):
+    details['devices'] = run_command(['aplay', '-l'])
+    run_command(['speaker-test', '-t', 'sine', '-f', '440', '-l', '1'])
+    require_user_confirmation('Did you hear the speaker test?')
+
+
+def open_haptic_device():
+    from evdev import InputDevice, ecodes, list_devices
+    for path in list_devices():
+        device = InputDevice(path)
+        if ecodes.FF_RUMBLE in device.capabilities().get(ecodes.EV_FF, []):
+            return device
+        device.close()
+    raise DiagnosticFailure('No rumble-capable haptic input device is available')
+
+
+def inspect_haptics(details):
+    from evdev import ecodes, ff
+    with closing(open_haptic_device()) as device:
+        details['device'] = device.path
+        effect = ff.Effect(
+            type=ecodes.FF_RUMBLE, id=-1, direction=0,
+            ff_trigger=ff.Trigger(button=0, interval=0),
+            ff_replay=ff.Replay(length=500, delay=0),
+            u=ff.EffectType(ff_rumble_effect=ff.Rumble(strong_magnitude=32768, weak_magnitude=32768)),
+        )
+        effect_id = device.upload_effect(effect)
+        try:
+            device.write(ecodes.EV_FF, effect_id, 1)
+            require_user_confirmation('Did the phone vibrate?')
+        finally:
+            device.erase_effect(effect_id)
+
+
+def inspect_usb(details):
+    controllers = list(Path('/sys/class/udc').glob('*'))
+    details['controllers'] = {path.name: read_file(path / 'state') for path in controllers}
+    if not controllers:
+        raise DiagnosticFailure('No USB device controller is available')
+    require_user_confirmation('Connect USB to a computer. Is the USB console accessible there?')
+
+
+def inspect_lid(details):
+    from evdev import InputDevice, ecodes, list_devices
+    devices = [InputDevice(path) for path in list_devices()]
+    lid = next((device for device in devices if ecodes.SW_LID in device.capabilities().get(ecodes.EV_SW, [])), None)
+    try:
+        if lid is None:
+            raise DiagnosticFailure('No lid switch input device is available')
+        print('Close and reopen the lid. Press S to skip.', flush=True)
+        deadline = time.monotonic() + 45
+        details['states'] = []
+        while time.monotonic() < deadline and set(details['states']) != {0, 1}:
+            read_lid_events(lid, details['states'])
+        if set(details['states']) != {0, 1}:
+            raise DiagnosticFailure('Both lid-open and lid-closed events were not received')
+    finally:
+        for device in devices:
+            device.close()
+
+
+def read_lid_events(device, states):
+    from evdev import ecodes
+    readable, _, _ = select.select([device.fd, sys.stdin], [], [], 0.2)
+    if sys.stdin in readable and read_key(0) == 's':
+        raise DiagnosticFailure('Skipped by user')
+    if device.fd in readable:
+        states.extend(
+            event.value for event in device.read()
+            if event.type == ecodes.EV_SW and event.code == ecodes.SW_LID
+        )
+
+
+def inspect_kernel_messages(details):
+    details['warnings'] = run_command(
+        ['journalctl', '--kernel', '--boot', '--no-pager', '--priority=warning', '-n', '100']
+    )
+
+
+def inspect_keyboard(details):
+    print('Type keys, then Enter to finish; S skips this step.', flush=True)
+    keys = []
+    while len(keys) < 40:
+        key = read_key(preserve_case=True)
+        if key.lower() == 's':
+            raise DiagnosticFailure('Skipped by user')
+        if key in ('\n', '\r'):
+            break
+        keys.append(key)
+        print(repr(key), end=' ', flush=True)
+    details['keys'] = keys
+    if not keys:
+        raise DiagnosticFailure('No keys entered')
+    require_user_confirmation('Did all keys produce the expected input?')
+
+
+def diagnostic_steps():
+    steps = [
+        ('battery', inspect_battery), ('wifi', inspect_wifi),
+        ('display_brightness', lambda details: exercise_backlight('display', details)),
+        ('keyboard_backlight', lambda details: exercise_backlight('keyboard', details)),
+        ('keyboard', inspect_keyboard), ('audio', inspect_audio),
+        ('kernel_messages', inspect_kernel_messages), ('usb', inspect_usb),
+        ('lid', inspect_lid), ('haptics', inspect_haptics),
+    ]
+    for name, x, y in (
+        ('top_left', 0.05, 0.05), ('top_right', 0.95, 0.05),
+        ('bottom_left', 0.05, 0.95), ('bottom_right', 0.95, 0.95), ('center', 0.5, 0.5),
+    ):
+        steps.append(('touch_' + name, lambda details, name=name, x=x, y=y: touch_target(name, x, y, details)))
+    return steps
+
+
+def save_report(path, report):
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps(report, indent=2) + '\n')
+    temporary.chmod(0o600)
+    temporary.replace(path)
+
+
+def perform_step(name, action):
+    result = {'name': name, 'started_at': datetime.now(timezone.utc).isoformat(), 'details': {}}
+    print(f'\n{name}: starting (S skips interactive steps)', flush=True)
+    try:
+        action(result['details'])
+        result['status'] = 'pass'
+    except (Exception, KeyboardInterrupt) as error:
+        result.update(status='fail', error=str(error) or 'Interrupted by user')
+    print(f"{name}: {result['status'].upper()} {result.get('error', '')}", flush=True)
+    return result
+
+
+def main():
+    if not sys.stdin.isatty():
+        raise SystemExit('Run cosmos test in an interactive terminal.')
+    os.umask(0o077)
+    directory = Path('/tmp/cosmos-test')
+    directory.mkdir(mode=0o700, exist_ok=True)
+    if directory.is_symlink() or directory.stat().st_uid != os.getuid():
+        raise SystemExit('/tmp/cosmos-test must belong to the current user.')
+    directory.chmod(0o700)
+    timestamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+    report_path = directory / f'{timestamp}-{uuid.uuid4().hex[:8]}.json'
+    report = {
+        'started_at': timestamp, 'hardware': read_hardware_state(), 'steps': [],
+        'terminal': dict(zip(('columns', 'rows'), shutil.get_terminal_size())),
+    }
+    terminal_state = termios.tcgetattr(sys.stdin)
+    try:
+        tty.setcbreak(sys.stdin.fileno())
+        for name, action in diagnostic_steps():
+            report['steps'].append(perform_step(name, action))
+            save_report(report_path, report)
+    finally:
+        termios.tcsetattr(sys.stdin, termios.TCSADRAIN, terminal_state)
+        report['finished_at'] = datetime.now(timezone.utc).isoformat()
+        save_report(report_path, report)
+    failed = sum(step['status'] == 'fail' for step in report['steps'])
+    print(f'\nResults: {len(report["steps"]) - failed} passed, {failed} failed.\nReport: {report_path}')
+    raise SystemExit(1 if failed else 0)
+
+
+if __name__ == '__main__':
+    main()

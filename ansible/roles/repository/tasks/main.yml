@@ -1,0 +1,31 @@
+---
+- name: Install the CosmOS archive signing key
+  ansible.builtin.copy:
+    src: '{{ cosmos_repo }}/packaging/apt/cosmos-archive-keyring.asc'
+    dest: /usr/share/keyrings/cosmos-archive-keyring.asc
+    remote_src: true
+    mode: '0644'
+  register: cosmos_archive_key
+
+- name: Configure the CosmOS APT repository
+  ansible.builtin.copy:
+    src: '{{ cosmos_repo }}/packaging/apt/cosmos.sources'
+    dest: /etc/apt/sources.list.d/cosmos.sources
+    remote_src: true
+    mode: '0644'
+  register: cosmos_archive_source
+
+- name: Prefer CosmOS maintained packages
+  ansible.builtin.copy:
+    src: '{{ cosmos_repo }}/packaging/apt/cosmos.pref'
+    dest: /etc/apt/preferences.d/cosmos
+    remote_src: true
+    mode: '0644'
+  register: cosmos_archive_preference
+
+- name: Read package indexes after repository changes
+  ansible.builtin.apt:
+    update_cache: true
+  when:
+    - not cosmos_chroot | bool
+    - cosmos_archive_key.changed or cosmos_archive_source.changed or cosmos_archive_preference.changed

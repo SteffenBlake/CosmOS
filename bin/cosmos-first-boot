@@ -88,8 +88,8 @@ printf '\nCosmOS needs Wi-Fi to download CosmOS, your selected applications, and
 printf 'First connect to Wi-Fi, then choose your preferences. Setup will install them afterward.\n\n'
 connect_wifi
 phase='saving preferences'
-log INFO 'Opening configuration. Finish saves preferences and returns here.'
-if /usr/local/bin/cosmos config; then
+log INFO 'Opening configuration. Save and Apply closes the form and continues setup.'
+if /usr/libexec/cosmos-setup; then
   log INFO 'Preferences saved.'
 else
   log WARN 'Configuration was cancelled or failed; provisioning has not started.'

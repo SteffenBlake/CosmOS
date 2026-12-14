@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Browse OPDS catalogs and maintain the local ebook library."""
+import argparse
+import base64
+import hashlib
+import json
+import netrc
+import os
+from pathlib import Path
+import re
+import sys
+import tempfile
+from urllib.error import HTTPError, URLError
+from urllib.parse import urljoin, urlparse
+from urllib.request import Request, urlopen
+import xml.etree.ElementTree as ET
+
+ATOM = '{http://www.w3.org/2005/Atom}'
+
+
+def request_url(url):
+    parsed = urlparse(url)
+    if parsed.scheme not in ('http', 'https') or parsed.username:
+        raise ValueError('Use an HTTP(S) URL; store server credentials in ~/.netrc.')
+    request = Request(url, headers={'User-Agent': 'CosmOS'})
+    credentials_path = Path.home() / '.netrc'
+    credentials = netrc.netrc(credentials_path).authenticators(parsed.hostname) if credentials_path.is_file() else None
+    if credentials:
+        login, _, password = credentials
+        token = base64.b64encode(f'{login}:{password}'.encode()).decode()
+        request.add_unredirected_header('Authorization', 'Basic ' + token)
+    return urlopen(request, timeout=30)
+
+
+def read_catalog(url):
+    with request_url(url) as response:
+        root = ET.fromstring(response.read(4 * 1024 * 1024))
+        base_url = response.url
+    records = []
+    for entry in root.findall(ATOM + 'entry'):
+        record = parse_entry(entry, base_url)
+        if record:
+            records.append(record)
+    return records
+
+
+def parse_entry(entry, base_url):
+    links = entry.findall(ATOM + 'link')
+    acquisition = next((link for link in links if link.get('type', '').startswith('application/epub+zip')), None)
+    navigation = next((link for link in links if 'application/atom+xml' in link.get('type', '')), None)
+    destination = acquisition if acquisition is not None else navigation
+    if destination is None:
+        return None
+    cover = next((link for link in links if link.get('rel', '').endswith(('/image', '/thumbnail'))), None)
+    return {
+        'title': entry.findtext(ATOM + 'title', 'Untitled'),
+        'author': entry.findtext(ATOM + 'author/' + ATOM + 'name', ''),
+        'summary': entry.findtext(ATOM + 'summary', entry.findtext(ATOM + 'content', '')),
+        'kind': 'book' if acquisition is not None else 'catalog',
+        'url': urljoin(base_url, destination.get('href', '')),
+        'cover': urljoin(base_url, cover.get('href', '')) if cover is not None else '',
+    }
+
+
+def library_directory():
+    root = Path(os.environ.get('XDG_DATA_HOME', str(Path.home() / '.local/share')))
+    directory = root / 'cosmos/books'
+    return directory
+
+
+def read_library():
+    manifest = library_directory() / 'library.json'
+    return json.loads(manifest.read_text()) if manifest.is_file() else {}
+
+
+def download_file(url, destination):
+    with request_url(url) as response, tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as temporary:
+        temporary_path = Path(temporary.name)
+        try:
+            while chunk := response.read(1024 * 1024):
+                temporary.write(chunk)
+            temporary.close()
+            temporary_path.replace(destination)
+        finally:
+            temporary_path.unlink(missing_ok=True)
+
+
+def acquire_book(url, title):
+    identifier = hashlib.sha256(url.encode()).hexdigest()[:20]
+    filename = re.sub(r'[^\w .-]', '', title).strip()[:80] or 'book'
+    directory = library_directory()
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    destination = directory / f'{filename}-{identifier}.epub'
+    if not destination.is_file():
+        download_file(url, destination)
+    library = read_library()
+    library[identifier] = {'title': title, 'path': str(destination), 'url': url}
+    manifest = library_directory() / 'library.json'
+    temporary = manifest.with_suffix('.tmp')
+    temporary.write_text(json.dumps(library, indent=2) + '\n')
+    temporary.replace(manifest)
+    return str(destination)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action', choices=['catalog', 'download', 'library', 'cover'])
+    parser.add_argument('url', nargs='?')
+    parser.add_argument('title', nargs='?', default='Book')
+    arguments = parser.parse_args()
+    os.umask(0o077)
+    if arguments.action == 'library':
+        result = list(read_library().values())
+    elif not arguments.url:
+        raise SystemExit('A catalog, book, or cover URL is required.')
+    elif arguments.action == 'catalog':
+        result = read_catalog(arguments.url)
+    elif arguments.action == 'download':
+        result = acquire_book(arguments.url, arguments.title)
+    else:
+        identifier = hashlib.sha256(arguments.url.encode()).hexdigest()
+        directory = library_directory()
+        directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        destination = directory / (identifier + '.jpg')
+        download_file(arguments.url, destination)
+        result = str(destination)
+    print(json.dumps(result))
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except HTTPError as error:
+        print(f'Book request failed: HTTP {error.code}.', file=sys.stderr)
+        raise SystemExit(1)
+    except URLError:
+        print('The book server could not be reached.', file=sys.stderr)
+        raise SystemExit(1)
+    except (OSError, ValueError, ET.ParseError, netrc.NetrcParseError) as error:
+        print(str(error), file=sys.stderr)
+        raise SystemExit(1)

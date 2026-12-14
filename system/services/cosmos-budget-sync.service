@@ -1,0 +1,7 @@
+[Unit]
+Description=Import SimpleFIN transactions
+ConditionPathExists=%h/.config/cosmos/simplefin.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/cosmos-budget sync

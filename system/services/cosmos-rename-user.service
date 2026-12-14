@@ -1,0 +1,13 @@
+[Unit]
+Description=Apply pending CosmOS account rename
+DefaultDependencies=no
+After=local-fs.target systemd-sysusers.service
+Before=systemd-user-sessions.service getty@tty1.service
+ConditionPathExists=/etc/cosmos/pending-username.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/cosmos-rename-user
+
+[Install]
+WantedBy=multi-user.target

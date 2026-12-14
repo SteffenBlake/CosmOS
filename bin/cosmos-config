@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ ${1:-} == --section && ${2:-} == font && ${3:-} == --update ]]; then
+  exec /usr/libexec/cosmos-setup "$@"
+fi
+/usr/libexec/cosmos-setup "$@"
+exec /usr/local/bin/cosmos apply

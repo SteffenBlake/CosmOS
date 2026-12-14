@@ -10,12 +10,19 @@ if (!OperatingSystem.IsLinux())
     throw new PlatformNotSupportedException("CosmOS setup requires Linux.");
 }
 var section = "welcome";
-if (args.Length > 0 && !args.SequenceEqual(new[] { "--validate" }))
+var updateFont = args.SequenceEqual(new[] { "--section", "font", "--update" });
+if (updateFont)
+{
+    section = "font";
+}
+else if (args.Length > 0 && !args.SequenceEqual(new[] { "--validate" }))
 {
     if (args.Length != 2 || args[0] != "--section"
-        || args[1] is not ("welcome" or "display" or "system" or "applications"))
+        || args[1] is not ("welcome" or "display" or "system" or "applications" or "font" or "network" or "services"))
     {
-        Console.Error.WriteLine("Usage: cosmos config [--section welcome|display|system|applications]");
+        Console.Error.WriteLine(
+            "Usage: cosmos config [--section welcome|display|system|applications|font|network|services] [--update]"
+        );
         Environment.ExitCode = 2;
         return;
     }
@@ -41,6 +48,15 @@ var preferences = existingYaml.Length > 0
 var preferenceValues = existingYaml.Length > 0
     ? deserializer.Deserialize<Dictionary<string, object?>>(existingYaml) ?? new Dictionary<string, object?>()
     : new Dictionary<string, object?>();
+if (updateFont)
+{
+    var latest = NerdFonts.RefreshCatalog().First(font => font.Asset == preferences.NerdFont);
+    preferences.NerdFontVersion = latest.Version;
+    preferences.NerdFontChecksum = latest.Checksum;
+    PreferencesPersistence.Save(configPath, preferenceValues, preferences, serializer);
+    Console.WriteLine($"Selected {latest.Asset} {latest.Version}. Run cosmos apply to install it.");
+    return;
+}
 if (args.Contains("--validate"))
 {
     PreferencesValidation.Validate(preferences);

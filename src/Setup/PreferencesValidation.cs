@@ -12,6 +12,10 @@ public static class PreferencesValidation
         {
             throw new Exception("Choose dark or light.");
         }
+        if (preferences.Username == "root" || !Regex.IsMatch(preferences.Username, "^[a-z][a-z0-9_-]{0,30}$"))
+        {
+            throw new Exception("Choose a non-root username using lowercase letters, digits, hyphens or underscores.");
+        }
         ValidateHostname(preferences.Hostname);
         ValidateKeyboardLayout(preferences.KeyboardLayout, preferences.KeyboardVariant);
         ValidateTimezone(preferences.Timezone);
@@ -36,16 +40,9 @@ public static class PreferencesValidation
 
     private static void ValidateTimezone(string timezone)
     {
-        if (string.IsNullOrWhiteSpace(timezone))
+        if (!SystemTimezones.IsInstalled(timezone))
         {
             throw new Exception("Choose an installed timezone.");
-        }
-        var timezonePath = Path.Combine("/usr/share/zoneinfo", timezone);
-        var validTimezonePath = !timezone.StartsWith('/')
-            && !timezone.Split('/').Contains("..");
-        if (!validTimezonePath || !File.Exists(timezonePath))
-        {
-            throw new Exception("Enter an installed timezone, such as Etc/UTC.");
         }
     }
 }

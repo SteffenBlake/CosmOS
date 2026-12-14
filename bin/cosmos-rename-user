@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Apply a requested account rename before login starts on the next boot."""
+import grp
+import json
+import os
+from pathlib import Path
+import pwd
+import shlex
+import subprocess
+import tempfile
+
+
+def replace_file(path, text, mode):
+    ownership = path.stat() if path.exists() else None
+    with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, delete=False) as temporary:
+        staged = Path(temporary.name)
+        temporary.write(text)
+    staged.chmod(mode)
+    if ownership:
+        os.chown(staged, ownership.st_uid, ownership.st_gid)
+    staged.replace(path)
+
+
+def find_user(name):
+    try:
+        return pwd.getpwnam(name)
+    except KeyError:
+        return None
+
+
+def rename_account(job):
+    previous, desired = job['previous'], job['desired']
+    original = find_user(previous)
+    if original and original.pw_uid != job['uid']:
+        raise RuntimeError('The source account identity differs from the pending rename.')
+    target = find_user(desired)
+    if target and target.pw_uid != job['uid']:
+        raise RuntimeError('The requested username belongs to another account.')
+    existing_groups = {group.gr_name: group for group in grp.getgrall()}
+    desired_group = existing_groups.get(desired)
+    current = target or original
+    if current is None:
+        raise RuntimeError('The account requested for renaming is missing.')
+    if desired_group and desired_group.gr_gid != current.pw_gid:
+        raise RuntimeError('The requested username belongs to another group.')
+    if not target:
+        subprocess.run(['usermod', '--login', desired, previous], check=True)
+    account = pwd.getpwnam(desired)
+    group = grp.getgrgid(account.pw_gid)
+    if group.gr_name == previous:
+        subprocess.run(['groupmod', '--new-name', desired, previous], check=True)
+    home = '/home/' + desired
+    if account.pw_dir != home:
+        subprocess.run(['usermod', '--home', home, '--move-home', desired], check=True)
+
+
+def update_login_configuration(job):
+    previous, desired = job['previous'], job['desired']
+    metadata_path = Path('/etc/cosmos/account.json')
+    metadata = json.loads(metadata_path.read_text())
+    metadata['username'] = desired
+    replace_file(metadata_path, json.dumps(metadata) + '\n', 0o600)
+    replace_file(
+        Path('/etc/cosmos/account.env'),
+        f'COSMOS_USER={shlex.quote(desired)}\nCOSMOS_HOME=/home/{desired}\n',
+        0o644,
+    )
+    sudoers = f'{desired} ALL=(root) NOPASSWD: /usr/local/libexec/cosmos-apply\n'
+    with tempfile.NamedTemporaryFile(mode='w') as temporary:
+        temporary.write(sudoers)
+        temporary.flush()
+        subprocess.run(['visudo', '-cf', temporary.name], check=True)
+    replace_file(Path('/etc/sudoers.d/cosmos'), sudoers, 0o440)
+    permissions = Path('/etc/polkit-1/rules.d/50-cosmos-power.rules')
+    if permissions.is_file():
+        text = permissions.read_text().replace(json.dumps(previous), json.dumps(desired))
+        replace_file(permissions, text, 0o644)
+    autologin = Path('/etc/systemd/system/getty@tty1.service.d/autologin.conf')
+    if autologin.is_file():
+        text = autologin.read_text().replace('--autologin ' + previous, '--autologin ' + desired)
+        replace_file(autologin, text, 0o644)
+
+
+def update_application_home_paths(job):
+    previous_home = '/home/' + job['previous']
+    current_home = Path('/home') / job['desired']
+    environment = current_home / '.config/cosmos/environment'
+    if environment.is_file():
+        text = environment.read_text().replace(
+            'LEDGER_FILE=' + previous_home + '/',
+            'LEDGER_FILE=' + str(current_home) + '/',
+        )
+        replace_file(environment, text, environment.stat().st_mode & 0o777)
+    library = current_home / '.local/share/cosmos/books/library.json'
+    if not library.is_file():
+        return
+    books = json.loads(library.read_text())
+    for book in books.values():
+        book_path = Path(book['path'])
+        if book_path.is_relative_to(previous_home):
+            book['path'] = str(current_home / book_path.relative_to(previous_home))
+    replace_file(library, json.dumps(books, indent=2) + '\n', library.stat().st_mode & 0o777)
+
+
+def main():
+    pending = Path('/etc/cosmos/pending-username.json')
+    if not pending.is_file():
+        return
+    job = json.loads(pending.read_text())
+    rename_account(job)
+    update_application_home_paths(job)
+    update_login_configuration(job)
+    pending.unlink()
+    print('CosmOS account renamed to ' + job['desired'])
+
+
+if __name__ == '__main__':
+    main()

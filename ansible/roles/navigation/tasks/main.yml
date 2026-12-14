@@ -1,6 +1,29 @@
 ---
 - name: Install file navigation tools and native sorter build dependencies
-  ansible.builtin.apt:
-    name: [git, ripgrep, fd-find, make, gcc, libc6-dev, lazygit, wl-clipboard]
-    state: present
-    install_recommends: false
+  ansible.builtin.include_role:
+    name: packages
+  vars:
+    requested_packages: '{{ cosmos_packages.navigation }}'
+
+- name: Set Zsh as the configured user's shell
+  ansible.builtin.user:
+    name: '{{ cosmos_user }}'
+    shell: /usr/bin/zsh
+
+- name: Enable the Docker daemon
+  ansible.builtin.systemd_service:
+    name: docker.service
+    enabled: true
+    state: started
+
+- name: Allow the configured user to manage Docker
+  ansible.builtin.user:
+    name: '{{ cosmos_user }}'
+    groups: docker
+    append: true
+
+- name: Enable SSH access
+  ansible.builtin.systemd_service:
+    name: ssh.service
+    enabled: true
+    state: started

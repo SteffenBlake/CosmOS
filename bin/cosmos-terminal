@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
+configured_shell=$(getent passwd "$(id -u)" | cut -d: -f7)
+export SHELL="$configured_shell"
 if [[ -e /var/lib/cosmos/first-boot-pending ]]; then
   if /usr/local/bin/cosmos-first-boot; then
     exit 0
   fi
-  exec /bin/bash
+  exec "$configured_shell"
 fi
-if [[ -r "$HOME/.config/cosmos/environment" ]]; then
+configuration_directory="${XDG_CONFIG_HOME:-$HOME/.config}/cosmos"
+if [[ -r $configuration_directory/environment ]]; then
   set -a
-  source "$HOME/.config/cosmos/environment"
+  source "$configuration_directory/environment"
   set +a
 fi
 cd "$HOME"
 nvim
-exec /bin/bash
+exec "$configured_shell"

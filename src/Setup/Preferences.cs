@@ -1,5 +1,13 @@
 public sealed class Preferences
 {
+    public string Username { get; set; } = Environment.UserName;
+    public bool WifiEnabled { get; set; } = true;
+    public string WifiProfile { get; set; } = "";
+    public string NerdFont { get; set; } = "UbuntuMono";
+    public string NerdFontVersion { get; set; } = "v3.5.1";
+    public string NerdFontChecksum { get; set; } = "";
+    public bool EnableSms { get; set; } = false;
+    public string CalibreUrl { get; set; } = "";
     public bool AutoLogin { get; set; } = false;
     public bool EnableDiscord { get; set; } = true;
     public bool EnableEmail { get; set; } = true;

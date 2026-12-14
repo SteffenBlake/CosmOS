@@ -34,6 +34,8 @@
     - /etc/systemd/system.conf.d
     - /etc/modprobe.d
     - /etc/modules-load.d
+    - /etc/sysctl.d
+    - /etc/NetworkManager/conf.d
 
 - name: Configure power-key and lid handling
   ansible.builtin.copy:
@@ -42,7 +44,9 @@
     content: |
       [Login]
       HandlePowerKey=ignore
-      HandleLidSwitch=ignore
+      HandleLidSwitch=suspend
+      HandleLidSwitchExternalPower=suspend
+      HandleLidSwitchDocked=suspend
 
 - name: Have systemd take over the bootloader watchdog
   ansible.builtin.copy:
@@ -52,13 +56,12 @@
       [Manager]
       RuntimeWatchdogSec=25
 
-- name: Preserve the display driver load order
+- name: Disable the unused display PWM driver
   ansible.builtin.copy:
     dest: /etc/modprobe.d/cosmos-display.conf
     mode: '0644'
     content: |
       blacklist pwm_mtk_disp
-      softdep panel_planet_nt36672 pre: mediatek_drm
 
 - name: Configure the internal Linux root mount
   ansible.builtin.lineinfile:
@@ -82,27 +85,51 @@
       [Service]
       ExecStart=
       ExecStart=-/sbin/agetty --autologin root --noclear --keep-baud 115200,57600,38400,9600 - vt220
+  notify: Reload systemd definitions
 
-- name: Install the internal Wi-Fi initialization helper
-  ansible.builtin.copy:
-    src: '{{ cosmos_repo }}/bin/cosmos-wifi-init'
-    dest: /usr/local/bin/cosmos-wifi-init
-    remote_src: true
+- name: Create the sleep configuration directory
+  ansible.builtin.file:
+    path: /etc/systemd/sleep.conf.d
+    state: directory
     mode: '0755'
 
-- name: Install the radio firmware acquisition helper
+- name: Use Linux task freezing for lid suspension
   ansible.builtin.copy:
-    src: '{{ cosmos_repo }}/bin/cosmos-radio-firmware'
-    dest: /usr/local/libexec/cosmos-radio-firmware
-    remote_src: true
-    mode: '0755'
-
-- name: Install radio startup services
-  ansible.builtin.copy:
-    src: '{{ cosmos_repo }}/system/services/{{ item }}'
-    dest: '/etc/systemd/system/{{ item }}'
-    remote_src: true
+    dest: /etc/systemd/sleep.conf.d/cosmos.conf
     mode: '0644'
-  loop:
-    - cosmos-wmt.service
-    - cosmos-wifi.service
+    content: |
+      [Sleep]
+      SuspendState=freeze
+
+- name: Start setup without waiting for all network connections
+  ansible.builtin.systemd_service:
+    name: NetworkManager-wait-online.service
+    enabled: false
+    masked: true
+
+- name: Reduce filesystem writeback frequency
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/60-cosmos.conf
+    mode: '0644'
+    content: |
+      vm.dirty_writeback_centisecs=3000
+      vm.dirty_background_ratio=5
+      vm.dirty_ratio=15
+
+- name: Enable Wi-Fi power saving on saved connections
+  ansible.builtin.copy:
+    dest: /etc/NetworkManager/conf.d/60-cosmos-power.conf
+    mode: '0644'
+    content: |
+      [connection]
+      wifi.powersave=3
+
+- name: Configure compressed memory swap
+  ansible.builtin.copy:
+    dest: /etc/systemd/zram-generator.conf
+    mode: '0644'
+    content: |
+      [zram0]
+      zram-size = ram / 2
+      swap-priority = 100
+  register: compressed_swap_configuration

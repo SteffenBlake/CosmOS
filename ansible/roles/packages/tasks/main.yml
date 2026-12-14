@@ -1,0 +1,27 @@
+---
+- name: Install missing or changed Debian packages
+  when: requested_packages | intersect(cosmos_package_state.needed) | length > 0
+  block:
+    - name: Refresh package indexes before selecting versions
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+      when: not cosmos_chroot | bool
+
+    - name: Read package versions from current indexes
+      cosmos_package_state:
+        names: '{{ requested_packages }}'
+      register: requested_package_state
+
+    - name: Install selected Debian package versions
+      ansible.builtin.apt:
+        name: >-
+          {{
+            requested_package_state.needed
+            | map('extract', requested_package_state.versions) | list
+          }}
+        state: present
+        install_recommends: false
+        update_cache: false
+        allow_downgrade: true
+      when: requested_package_state.needed | length > 0

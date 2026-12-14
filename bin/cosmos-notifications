@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Store desktop notifications and deliver them to the active Neovim session."""
+import argparse
+import asyncio
+from datetime import datetime, timezone
+import json
+import logging
+import os
+from pathlib import Path
+import sqlite3
+
+from dbus_next.service import ServiceInterface, method, signal
+
+
+def prepare_notification_database():
+    state_home = Path(os.environ.get('XDG_STATE_HOME', str(Path.home() / '.local/state')))
+    directory = state_home / 'cosmos'
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    connection = sqlite3.connect(directory / 'notifications.sqlite3')
+    connection.row_factory = sqlite3.Row
+    connection.execute(
+        'CREATE TABLE IF NOT EXISTS notifications '
+        '(id INTEGER PRIMARY KEY AUTOINCREMENT, app TEXT, summary TEXT, body TEXT, created_at TEXT, '
+        'unread INTEGER DEFAULT 1, closed INTEGER DEFAULT 0)'
+    )
+    return connection
+
+
+def save_notification(database, app, replacement, summary, body):
+    timestamp = datetime.now(timezone.utc).isoformat()
+    existing = database.execute('SELECT id FROM notifications WHERE id = ?', (replacement,)).fetchone()
+    if existing:
+        database.execute(
+            'UPDATE notifications SET app=?, summary=?, body=?, created_at=?, unread=1, closed=0 WHERE id=?',
+            (app, summary, body, timestamp, replacement),
+        )
+        identifier = replacement
+    else:
+        cursor = database.execute(
+            'INSERT INTO notifications(app, summary, body, created_at) VALUES (?, ?, ?, ?)',
+            (app, summary, body, timestamp),
+        )
+        identifier = cursor.lastrowid
+    database.commit()
+    return dict(database.execute('SELECT * FROM notifications WHERE id=?', (identifier,)).fetchone())
+
+
+async def deliver_to_neovim(notification):
+    try:
+        await send_notification_to_neovim(notification)
+    except OSError as error:
+        logging.warning('Neovim notification delivery failed: %s', type(error).__name__)
+
+
+async def send_notification_to_neovim(notification):
+    runtime_directory = os.environ.get('XDG_RUNTIME_DIR')
+    if not runtime_directory:
+        return
+    active_session = Path(runtime_directory) / 'cosmos/active-nvim'
+    if not active_session.is_file():
+        return
+    socket = active_session.read_text().strip()
+    payload = json.dumps(notification).replace("'", "''")
+    expression = 'luaeval(\'require("notifications-config").receive(vim.json.decode(_A))\', \'' + payload + "')"
+    process = await asyncio.create_subprocess_exec(
+        'nvim', '--server', socket, '--remote-expr', expression,
+        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+    )
+    try:
+        await asyncio.wait_for(process.wait(), timeout=3)
+    except asyncio.TimeoutError:
+        process.kill()
+        await process.wait()
+
+
+class Notifications(ServiceInterface):
+    def __init__(self, database):
+        super().__init__('org.freedesktop.Notifications')
+        self.database = database
+        self.expirations = {}
+
+    @method()
+    def GetCapabilities(self) -> 'as':
+        return ['body', 'persistence']
+
+    @method()
+    def GetServerInformation(self) -> 'ssss':
+        return ['CosmOS', 'CosmOS', '1.0', '1.2']
+
+    @method()
+    def Notify(
+        self, app_name: 's', replaces_id: 'u', app_icon: 's', summary: 's', body: 's',
+        actions: 'as', hints: 'a{sv}', expire_timeout: 'i',
+    ) -> 'u':
+        record = save_notification(self.database, app_name, replaces_id, summary, body)
+        identifier = record['id']
+        previous = self.expirations.pop(identifier, None)
+        if previous:
+            previous.cancel()
+        if expire_timeout != 0:
+            duration = 5 if expire_timeout < 0 else expire_timeout / 1000
+            self.expirations[identifier] = asyncio.get_running_loop().call_later(
+                duration, self.close_notification, identifier, 1,
+            )
+        asyncio.create_task(deliver_to_neovim(record))
+        return identifier
+
+    @method()
+    def CloseNotification(self, identifier: 'u'):
+        self.close_notification(identifier, 3)
+
+    def close_notification(self, identifier, reason):
+        timer = self.expirations.pop(identifier, None)
+        if timer:
+            timer.cancel()
+        self.database.execute('UPDATE notifications SET closed=1 WHERE id=?', (identifier,))
+        self.database.commit()
+        self.NotificationClosed(identifier, reason)
+
+    @signal()
+    def NotificationClosed(self, identifier, reason) -> 'uu':
+        return [identifier, reason]
+
+
+async def serve(database):
+    from dbus_next.aio import MessageBus
+    from dbus_next.constants import NameFlag, RequestNameReply
+    bus = await MessageBus().connect()
+    bus.export('/org/freedesktop/Notifications', Notifications(database))
+    ownership = await bus.request_name('org.freedesktop.Notifications', NameFlag.DO_NOT_QUEUE)
+    if ownership != RequestNameReply.PRIMARY_OWNER:
+        raise SystemExit('Another desktop notification daemon is already running.')
+    await bus.wait_for_disconnect()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action', choices=['serve', 'history', 'read'])
+    parser.add_argument('identifier', nargs='?', type=int)
+    arguments = parser.parse_args()
+    os.umask(0o077)
+    with prepare_notification_database() as database:
+        if arguments.action == 'serve':
+            asyncio.run(serve(database))
+        elif arguments.action == 'history':
+            records = database.execute('SELECT * FROM notifications ORDER BY id DESC LIMIT 500')
+            print(json.dumps([dict(record) for record in records]))
+        elif arguments.identifier is not None:
+            database.execute('UPDATE notifications SET unread=0 WHERE id=?', (arguments.identifier,))
+
+
+if __name__ == '__main__':
+    main()

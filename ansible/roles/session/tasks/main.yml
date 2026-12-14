@@ -1,16 +1,4 @@
 ---
-- name: Install session and configuration commands
-  ansible.builtin.copy:
-    src: '{{ cosmos_repo }}/bin/{{ item }}'
-    dest: '/usr/local/bin/{{ item }}'
-    remote_src: true
-    mode: '0755'
-  loop:
-    - cosmos
-    - cosmos-session
-    - cosmos-desktop
-    - cosmos-terminal
-
 - name: Check whether first-boot setup is pending
   ansible.builtin.stat:
     path: /var/lib/cosmos/first-boot-pending
@@ -30,18 +18,11 @@
     state: absent
   when: not first_boot_pending.stat.exists
 
-- name: Install the provisioning entry point
-  ansible.builtin.copy:
-    src: '{{ cosmos_repo }}/bin/cosmos-apply'
-    dest: /usr/local/libexec/cosmos-apply
-    remote_src: true
-    mode: '0755'
-
 - name: Install repository configuration links
   ansible.builtin.command:
     argv: >-
       {{ ['stow', '--stow', '--verbose=1', '--dir=' + cosmos_stow_directory, '--target=' + cosmos_home]
-         + (['kitty'] if cosmos_chroot | bool else ['kitty', 'nvim']) }}
+         + (['kitty'] if cosmos_chroot | bool else ['kitty', 'nvim', 'zsh']) }}
   register: stow_result
   changed_when: stow_result.stderr | length > 0
 
@@ -89,12 +70,17 @@
       ExecStart=
       ExecStart=-/sbin/agetty --autologin {{ cosmos_user }} --noclear %I $TERM
   when: auto_login | bool
+  notify: Reload systemd definitions
 
 - name: Require normal login when automatic login is disabled
   ansible.builtin.file:
     path: /etc/systemd/system/getty@tty1.service.d/autologin.conf
     state: absent
   when: not auto_login | bool
+  notify: Reload systemd definitions
+
+- name: Apply changed service definitions
+  ansible.builtin.meta: flush_handlers
 
 - name: Unmask the local login service
   ansible.builtin.systemd_service:
@@ -105,7 +91,6 @@
   ansible.builtin.systemd_service:
     name: getty@tty1.service
     enabled: true
-    daemon_reload: '{{ not cosmos_chroot | bool }}'
 
 - name: Authorize passwordless CosmOS provisioning
   ansible.builtin.copy:
@@ -127,3 +112,111 @@
     name: NetworkManager.service
     enabled: true
     state: "{{ omit if cosmos_chroot | bool else 'started' }}"
+
+- name: Install the desktop notification service
+  ansible.builtin.copy:
+    src: '{{ cosmos_repo }}/system/services/cosmos-notifications.service'
+    dest: /usr/lib/systemd/user/cosmos-notifications.service
+    remote_src: true
+    mode: '0644'
+  register: notification_service_definition
+  when: not cosmos_chroot | bool
+
+- name: Read the Wi-Fi radio state
+  ansible.builtin.command:
+    argv: [nmcli, radio, wifi]
+  register: current_wifi_radio
+  changed_when: false
+  when: not cosmos_chroot | bool
+
+- name: Apply the Wi-Fi radio preference
+  ansible.builtin.command:
+    argv: [nmcli, radio, wifi, "{{ 'on' if wifi_enabled | bool else 'off' }}"]
+  when:
+    - not cosmos_chroot | bool
+    - current_wifi_radio.stdout != ('enabled' if wifi_enabled | bool else 'disabled')
+
+- name: Read the selected saved Wi-Fi profile connection preferences
+  ansible.builtin.command:
+    argv:
+      - nmcli
+      - -g
+      - connection.autoconnect,connection.autoconnect-priority
+      - connection
+      - show
+      - '{{ wifi_profile }}'
+  register: wifi_connection_preferences
+  changed_when: false
+  when:
+    - not cosmos_chroot | bool
+    - wifi_profile | length > 0
+
+- name: Prefer the selected saved Wi-Fi profile
+  ansible.builtin.command:
+    argv:
+      - nmcli
+      - connection
+      - modify
+      - '{{ wifi_profile }}'
+      - connection.autoconnect
+      - 'yes'
+      - connection.autoconnect-priority
+      - '100'
+  when:
+    - not cosmos_chroot | bool
+    - wifi_profile | length > 0
+    - wifi_connection_preferences.stdout_lines != ['yes', '100']
+
+- name: Enable desktop notification delivery
+  become: true
+  become_user: '{{ cosmos_user }}'
+  ansible.builtin.systemd_service:
+    name: cosmos-notifications.service
+    scope: user
+    daemon_reload: '{{ notification_service_definition.changed }}'
+    enabled: true
+    state: started
+  environment:
+    XDG_RUNTIME_DIR: '/run/user/{{ cosmos_uid }}'
+    DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/{{ cosmos_uid }}/bus'
+  when: not cosmos_chroot | bool
+
+- name: Install the account rename service
+  ansible.builtin.copy:
+    src: '{{ cosmos_repo }}/system/services/cosmos-rename-user.service'
+    dest: /usr/lib/systemd/system/cosmos-rename-user.service
+    remote_src: true
+    mode: '0644'
+  notify: Reload systemd definitions
+
+- name: Enable account changes at boot
+  ansible.builtin.systemd_service:
+    name: cosmos-rename-user.service
+    enabled: true
+
+- name: Schedule the requested username change
+  ansible.builtin.copy:
+    dest: /etc/cosmos/pending-username.json
+    mode: '0600'
+    content: '{{ {"previous": cosmos_user, "desired": username, "uid": cosmos_uid | int} | to_json }}'
+  when:
+    - not cosmos_chroot | bool
+    - username != cosmos_user
+
+- name: Cancel a withdrawn username change
+  ansible.builtin.file:
+    path: /etc/cosmos/pending-username.json
+    state: absent
+  when: username == cosmos_user
+
+- name: Explain the pending account change
+  ansible.builtin.debug:
+    msg: 'The username will change from {{ cosmos_user }} to {{ username }} after reboot.'
+  when: username != cosmos_user
+
+- name: Activate compressed swap
+  ansible.builtin.systemd_service:
+    name: dev-zram0.swap
+    daemon_reload: '{{ compressed_swap_configuration.changed }}'
+    state: started
+  when: not cosmos_chroot | bool
