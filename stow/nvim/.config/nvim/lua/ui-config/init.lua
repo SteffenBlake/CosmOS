@@ -24,7 +24,7 @@ function M.run(context)
   vim.api.nvim_create_autocmd('TextYankPost', {
     group = vim.api.nvim_create_augroup('CosmosYankHighlight', { clear = true }),
     callback = function()
-      vim.highlight.on_yank(context.ui.yank_highlight)
+      vim.hl.on_yank(context.ui.yank_highlight)
     end,
   })
 end

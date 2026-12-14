@@ -1,4 +1,5 @@
 local M = {}
+local device_status = require('ui-config.device-status')
 local icons = {
   file = '', -- nf-fa-file U+F15B
   branch = '', -- nf-oct-git_branch U+F418
@@ -69,6 +70,7 @@ local function update_statusline_visibility()
 end
 
 function M.setup(context)
+  device_status.setup(context)
   table.insert(context.lazy, {
     'nvim-lualine/lualine.nvim',
     name = 'lualine.nvim',
@@ -93,6 +95,8 @@ function M.setup(context)
         {
           format_clock_time,
         },
+        { device_status.status_icons },
+        { require('notifications-config').status },
         { escaped_project_name },
         { 'branch', icon = icons.branch, icons_enabled = true },
       },
@@ -111,7 +115,7 @@ function M.setup(context)
       lualine_z = {},
     },
   }
-  context.statusline = { refresh_interval_ms = 60000 }
+  context.statusline = { refresh_interval_ms = 10000 }
 end
 
 local function create_timer_cleanup_handler(timer)
@@ -121,7 +125,13 @@ local function create_timer_cleanup_handler(timer)
   end
 end
 
+local function refresh_device_status_and_dashboard()
+  device_status.refresh_connectivity()
+  M.refresh_statusline_and_dashboard()
+end
+
 function M.run(context)
+  device_status.run(context)
   require('lualine').setup(context.lualine)
   vim.o.laststatus = 3
   local group = vim.api.nvim_create_augroup('CosmosStatusline', { clear = true })
@@ -129,11 +139,11 @@ function M.run(context)
     group = group,
     callback = vim.schedule_wrap(update_statusline_visibility),
   })
-  local timer = (vim.uv or vim.loop).new_timer()
+  local timer = vim.uv.new_timer()
   timer:start(
-    (60 - tonumber(os.date('%S'))) * 1000,
+    (10 - tonumber(os.date('%S')) % 10) * 1000,
     context.statusline.refresh_interval_ms,
-    vim.schedule_wrap(M.refresh_statusline_and_dashboard)
+    vim.schedule_wrap(refresh_device_status_and_dashboard)
   )
   vim.api.nvim_create_autocmd('VimLeavePre', {
     once = true,

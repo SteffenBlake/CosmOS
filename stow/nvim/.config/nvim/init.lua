@@ -8,6 +8,10 @@ local sections = {
   require('system-config'),
   require('codex-config'),
   require('prose-config'),
+  require('projects-config'),
+  require('media-config'),
+  require('notifications-config'),
+  require('books-config'),
   require('user-config'),
 }
 -- Every setup mutates the shared context before any run consumes the completed configuration.

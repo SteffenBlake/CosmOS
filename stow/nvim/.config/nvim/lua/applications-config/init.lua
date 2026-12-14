@@ -5,15 +5,9 @@ local applications = {
   { flag = 'budgeting', key = 'b', name = '[b]udgeting', command = { 'hledger-textual' } },
   { flag = 'calculator', key = 'c', name = '[c]alculator', command = { 'numbat' } },
 }
-local function prompt_for_book()
-  vim.ui.input({ prompt = 'Book (.epub, .md, .txt): ', completion = 'file' }, function(path)
-    if path and path ~= '' then
-      vim.api.nvim_cmd({ cmd = 'Reader', args = { vim.fn.expand(path) } }, {})
-    end
-  end)
-end
 local function prepare_budgeting_journal_and_environment()
-  local journal = vim.env.LEDGER_FILE or (vim.fn.stdpath('data') .. '/cosmos/budget.journal')
+  local data_home = vim.env.XDG_DATA_HOME or (vim.env.HOME .. '/.local/share')
+  local journal = vim.env.LEDGER_FILE or (data_home .. '/cosmos/budget.journal')
   vim.fn.mkdir(vim.fn.fnamemodify(journal, ':h'), 'p')
   if vim.fn.filereadable(journal) == 0 then
     vim.fn.writefile({}, journal)
@@ -48,7 +42,11 @@ local function open_shell()
 end
 
 function M.setup(context)
-  context.reader = { zen_mode = false }
+  context.reader = { zen_mode = true }
+  context.ledger = {}
+  if context.features.budgeting then
+    table.insert(context.lazy, { 'falsycat/ledger.nvim', lazy = false })
+  end
   if context.features.reader then
     table.insert(context.lazy, {
       'Sang-it/reader.nvim',
@@ -76,12 +74,12 @@ function M.setup(context)
       table.insert(context.which_key.mappings, application_mapping(app))
     end
   end
-  if context.features.reader then
-    table.insert(context.which_key.mappings, { '<leader>ar', prompt_for_book, desc = '[r]eader' })
-  end
 end
 
 function M.run(context)
+  if context.features.budgeting then
+    require('ledger').setup(context.ledger)
+  end
   if context.features.reader then
     require('reader').setup(context.reader)
   end

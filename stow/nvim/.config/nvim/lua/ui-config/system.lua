@@ -1,5 +1,5 @@
 local M = {}
-local uv = vim.uv or vim.loop
+local uv = vim.uv
 local function read_entire_file(path)
   local file = io.open(path)
   if not file then
@@ -9,27 +9,13 @@ local function read_entire_file(path)
   file:close()
   return data
 end
-local function format_battery(path)
-  if not (read_entire_file(path .. '/type') or ''):match('Battery') then
-    return nil
-  end
-  local percent = tonumber(read_entire_file(path .. '/capacity'))
-  if not percent then
-    return nil
-  end
-  percent = math.max(0, math.min(100, percent))
-  local filled = math.floor(percent * 6 / 100 + 0.5)
-  return ('%3d%% %s%s'):format(percent, ('▊'):rep(filled), ('░'):rep(6 - filled))
-end
-
 local function format_battery_status()
-  for _, path in ipairs(vim.fn.glob('/sys/class/power_supply/*', false, true)) do
-    local formatted = format_battery(path)
-    if formatted then
-      return formatted
-    end
+  local battery = require('ui-config.device-status').get_battery()
+  if not battery then
+    return 'unavailable'
   end
-  return 'AC / no battery'
+  local filled = math.floor(battery.capacity * 6 / 100 + 0.5)
+  return ('%3d%% %s%s'):format(battery.capacity, ('▊'):rep(filled), ('░'):rep(6 - filled))
 end
 local function format_memory_usage(total_memory_kib, available_memory_kib)
   if not total_memory_kib or not available_memory_kib then

@@ -17,10 +17,24 @@ local function place_rows(width, height)
   for i, row in ipairs(logo) do
     rows[top + i - 1] = row
   end
-  rows[math.max(top + #logo + 1, math.floor(height * 0.7))] = {
+  local action_row = math.max(top + #logo + 1, math.floor(height * 0.7))
+  rows[action_row] = {
     type = 'text',
     val = 'Press [Space] to begin',
     opts = { position = 'center', hl = 'Special' },
+  }
+  local history_row = action_row + 1
+  for _, text in ipairs(require('notifications-config').home_lines()) do
+    if history_row >= height - 7 then
+      break
+    end
+    rows[history_row] = { type = 'text', val = text, opts = { position = 'center', hl = 'Comment' } }
+    history_row = history_row + 1
+  end
+  rows[math.max(1, height - 7)] = {
+    type = 'text',
+    val = require('notifications-config').status() .. ' — Space S N for history',
+    opts = { position = 'center', hl = 'Comment' },
   }
   local framed = width >= 80 and height >= 27
   local bar_width = framed and width - 8 or width
@@ -43,16 +57,30 @@ local function highlight_at_byte(highlights, byte)
   return group
 end
 
+local function write_character_cells(cells, column, character, highlight)
+  local character_width = vim.fn.strdisplaywidth(character)
+  cells[column] = { character, highlight }
+  for offset = 1, character_width - 1 do
+    cells[column + offset] = { '', highlight }
+  end
+  return column + character_width
+end
+
 local function row_cells(row, width)
   local text = row.val or ' '
-  local padding = math.floor((width - vim.fn.strdisplaywidth(text)) / 2)
+  local padding = math.max(0, math.floor((width - vim.fn.strdisplaywidth(text)) / 2))
   local cells, byte_offset = {}, 0
-  for x = 1, width do
-    cells[x] = { ' ', 'Normal' }
+  for column = 1, width do
+    cells[column] = { ' ', 'Normal' }
   end
-  for i = 0, vim.fn.strchars(text) - 1 do
-    local character = vim.fn.strcharpart(text, i, 1)
-    cells[padding + i + 1] = { character, highlight_at_byte(row.opts and row.opts.hl, byte_offset) }
+  local column = padding + 1
+  for index = 0, vim.fn.strchars(text, true) - 1 do
+    local character = vim.fn.strcharpart(text, index, 1, true)
+    if column + vim.fn.strdisplaywidth(character) - 1 > width then
+      break
+    end
+    local highlight = highlight_at_byte(row.opts and row.opts.hl, byte_offset)
+    column = write_character_cells(cells, column, character, highlight)
     byte_offset = byte_offset + #character
   end
   return cells

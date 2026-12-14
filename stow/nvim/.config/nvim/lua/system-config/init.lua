@@ -1,18 +1,19 @@
 local M = {}
 local actions = {
-  { key = 'u', desc = '[u]pdate', command = { 'cosmos', 'update' }, hold = true },
-  { key = 'g', desc = 'Up[g]rade', command = { 'cosmos', 'upgrade' }, hold = true },
+  { key = 'p', desc = '[p]ackages', command = { 'sudo', 'aptitude' } },
   { key = 'c', desc = '[c]onfig', command = { 'cosmos', 'config' } },
-  { key = 'a', desc = '[a]pply config', command = { 'cosmos', 'apply' }, hold = true },
-  { key = 'v', desc = '[v]ersion', command = { 'cosmos', 'version' }, hold = true },
+  { key = 'a', desc = '[a]pply config', command = { 'cosmos', 'apply' } },
+  { key = 'v', desc = '[v]ersion', command = { 'cosmos', 'version' } },
   { key = 'w', desc = '[w]i-Fi', command = { 'nmtui' } },
+  { key = 't', desc = '[t]est hardware', command = { 'cosmos', 'test' } },
+  { key = 'o', desc = '[o]penVPN toggle', command = { 'cosmos', 'vpn' } },
   { key = 'm', desc = 'Audio [m]ixer', command = { 'alsamixer' } },
   { key = 's', desc = '[s]hutdown', command = { 'cosmos', 'shutdown' } },
   { key = 'r', desc = '[r]eboot', command = { 'cosmos', 'reboot' } },
 }
 local function create_action_mapping(action)
   local function open_action()
-    require('ui-config.terminal').open(action.desc:gsub('[%[%]]', ''), action.command, { hold = action.hold })
+    require('ui-config.terminal').open(action.desc:gsub('[%[%]]', ''), action.command, { hold = true })
   end
   return { '<leader>s' .. action.key, open_action, desc = action.desc }
 end

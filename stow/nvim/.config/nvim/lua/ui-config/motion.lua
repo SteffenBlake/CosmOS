@@ -1,5 +1,5 @@
 local M = { ready = true, online = true, levels = { 4, 2, 3 }, pending = {} }
-local uv = vim.uv or vim.loop
+local uv = vim.uv
 local playback_rate = 0.5 -- Shared playback rate for blinks, meters, and readout changes.
 local channel_deadlines_ms = {}
 local animation_started_at_ms = nil
@@ -98,7 +98,7 @@ function M.setup(context)
     lazy = false,
     dependencies = { 'middleclass' },
   })
-  context.motion = { speed = 0.5, duration_ms = 60000, frames_per_second = 8 }
+  context.motion = { speed = 0.5, duration_ms = 60000, frames_per_second = 4 }
 end
 
 local function update_dashboard_animation()

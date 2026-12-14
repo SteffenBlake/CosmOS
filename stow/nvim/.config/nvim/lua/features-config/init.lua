@@ -2,7 +2,7 @@ local M = {}
 
 function M.setup(context)
   context.features = {}
-  for _, name in ipairs({ 'discord', 'email', 'reader', 'budgeting', 'calculator' }) do
+  for _, name in ipairs({ 'discord', 'email', 'reader', 'budgeting', 'calculator', 'sms' }) do
     context.features[name] = vim.env['COSMOS_ENABLE_' .. name:upper()] == '1'
   end
   local path = vim.fn.stdpath('config') .. '/../cosmos/environment'
