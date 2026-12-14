@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd /work
+bash tools/build/initramfs
+python3 tools/packages.py kernel

@@ -11,10 +11,20 @@ if ! test -x out/wizard/cosmos-setup; then
 fi
 rootfs_dir=/work/build/rootfs
 source "${rootfs_dir}/etc/cosmos/account.env"
-install -m755 out/wizard/cosmos-setup "${rootfs_dir}/usr/local/libexec/"
-rm -rf "${rootfs_dir}/lib/modules"
-cp -a out/modules/lib/modules "${rootfs_dir}/lib/"
-bash tools/build/install-radio "$rootfs_dir"
+install -m600 /dev/null "$rootfs_dir/etc/cosmos/image-build"
+package_directory="$rootfs_dir/tmp/cosmos-kernel-packages"
+rm -rf "$package_directory"
+install -d "$package_directory"
+while IFS= read -r package; do
+  install -m644 "$package" "$package_directory/"
+done < <(cat out/kernel-packages.list out/setup-packages.list)
+chroot "$rootfs_dir" /bin/sh -c 'dpkg --unpack /tmp/cosmos-kernel-packages/*.deb'
+kernel_release=$(cat out/kernel/release)
+chroot "$rootfs_dir" dpkg --configure cosmos-kernel-support "linux-image-$kernel_release" cosmos-kernel cosmos-setup
+rm -rf "$package_directory"
+rm "$rootfs_dir/etc/cosmos/image-build"
+chroot "$rootfs_dir" systemctl enable cosmos-wmt.service cosmos-wifi.service
+chroot "$rootfs_dir" dpkg-query -W -f='${Package}\t${Version}\n' > out/packages-arm64.lock
 source_revision=$(git -c safe.directory=/work rev-parse HEAD)
 python3 - "$rootfs_dir/etc/cosmos/repository.json" "$source_revision" <<'PYTHON'
 import json

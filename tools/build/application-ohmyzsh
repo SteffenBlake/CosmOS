@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+stage_directory=$2
+install -d "$stage_directory/usr/share"
+python3 - "$stage_directory/usr/share/oh-my-zsh" <<'PY'
+from pathlib import Path
+import shutil
+import sys
+
+shutil.copytree(
+    '/work/upstream/ohmyzsh', Path(sys.argv[1]),
+    ignore=shutil.ignore_patterns('.git', '.github'), symlinks=True,
+)
+PY

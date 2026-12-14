@@ -1,0 +1,103 @@
+name: Publish release
+
+on:
+  push:
+    tags: ['v[0-9]*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag, such as v0.1.0
+        required: true
+        type: string
+
+concurrency:
+  group: cosmos-release-publication
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 360
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+          submodules: recursive
+          fetch-depth: 0
+      - name: Select package version
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "VERSION=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
+      - name: Require repository signing key
+        env:
+          COSMOS_APT_SIGNING_KEY: ${{ secrets.COSMOS_APT_SIGNING_KEY }}
+        run: test -n "$COSMOS_APT_SIGNING_KEY"
+      - name: Build Debian packages
+        run: make packages
+      - name: Build SD installer image
+        run: make release
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --verify-tag --generate-notes --draft
+          fi
+      - name: Retain previous release packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p .artifacts/package-history
+          {
+            printf '%s\n' "$RELEASE_TAG"
+            gh release list --exclude-drafts --exclude-pre-releases --limit 3 --json tagName --jq '.[].tagName'
+          } | sort -u |
+          while IFS= read -r tag; do
+            assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
+            if grep -q '\.deb$' <<< "$assets"; then
+              gh release download "$tag" --pattern '*.deb' --dir ".artifacts/package-history/$tag"
+            fi
+          done
+      - name: Sign APT repository
+        env:
+          COSMOS_APT_SIGNING_KEY: ${{ secrets.COSMOS_APT_SIGNING_KEY }}
+        run: |
+          test -n "$COSMOS_APT_SIGNING_KEY"
+          export GNUPGHOME="$RUNNER_TEMP/cosmos-signing"
+          install -d -m 700 "$GNUPGHOME"
+          trap 'gpgconf --kill all; rm -rf "$GNUPGHOME"' EXIT
+          printf '%s' "$COSMOS_APT_SIGNING_KEY" | gpg --batch --import
+          python3 tools/apt-repository.py --packages out/kernel-packages.list \
+            --packages out/application-packages.list --packages out/setup-packages.list \
+            --packages .artifacts/package-history --signing-home "$GNUPGHOME"
+      - name: Publish packages and installer image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          assets=$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')
+          while IFS= read -r package; do
+            if ! grep -Fxq "${package##*/}" <<< "$assets"; then
+              gh release upload "$RELEASE_TAG" "$package"
+            fi
+          done < <(cat out/kernel-packages.list out/application-packages.list out/setup-packages.list)
+          gh release upload "$RELEASE_TAG" "out/CosmOS-$VERSION-arm64.img.xz" out/SHA256SUMS --clobber
+          gh release edit "$RELEASE_TAG" --draft=false
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: out/apt
+      - name: Publish APT repository
+        id: deployment
+        uses: actions/deploy-pages@v4

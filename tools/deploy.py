@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Deploy the built wizard and repository to a running Cosmo Linux system over USB."""
+"""Synchronize local development packages and configuration to CosmOS over USB."""
 import argparse
+import json
 import os
 from pathlib import Path
-import shlex
 import subprocess
 import tarfile
 import time
+
+from package_files import calculate_file_sha256, file_identity
 
 from linux_device import (
     require_installation_shell,
@@ -64,30 +66,112 @@ curl --fail --silent --show-error --location --connect-timeout 5 --max-time 15 \
 ''')
 
 
-def filter_bundle_member(info):
-    parts = Path(info.name).parts
-    if len(parts) > 1 and parts[1] in {'build', 'out', 'device', '.artifacts'}:
-        return None
-    if '__pycache__' in parts or 'obj' in parts:
-        return None
-    if len(parts) > 3 and parts[1:4] == ('src', 'Setup', 'bin'):
-        return None
-    return info
+def prepare_network(console, port):
+    result = console.run(
+        'if curl -fsIL --connect-timeout 5 --max-time 10 https://deb.debian.org/ >/dev/null 2>&1; '
+        'then echo online; else echo offline; fi', timeout=15,
+    )
+    if result == 'online':
+        return
+    interface = find_usb_network_interface(port)
+    configure_host_usb_profile(interface)
+    subprocess.run(['nmcli', 'connection', 'up', PROFILE], check=True)
+    configure_phone_usb_network(console)
+    require_phone_internet_access(console)
 
 
-def create_bundle(user_config):
-    output = Path('.artifacts/deploy/cosmos.tar.gz')
-    output.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    output.parent.chmod(0o700)
-    output.touch(mode=0o600, exist_ok=True)
-    output.chmod(0o600)
+def repository_files():
+    directories = [
+        'ansible', 'bin', 'stow', 'system/services', 'packaging/apt',
+        'sources.lock.json', 'tools/log-output.py',
+    ]
+    listed = subprocess.check_output(
+        ['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', *directories],
+    ).decode().split('\0')
+    upstream = subprocess.check_output(
+        ['git', '-C', 'upstream/pennyos', 'ls-files', '-z', '--', 'tools/rootfs/files'],
+    ).decode().split('\0')
+    listed += ['upstream/pennyos/' + name for name in upstream if name]
+    return {
+        name: file_identity(Path(name)) for name in sorted(set(listed))
+        if name and (Path(name).is_file() or Path(name).is_symlink())
+    }
+
+
+def package_metadata(path):
+    fields = subprocess.check_output(
+        ['dpkg-deb', '--field', str(path), 'Package', 'Version'], text=True,
+    )
+    metadata = dict(line.split(': ', 1) for line in fields.splitlines())
+    return {
+        'name': metadata['Package'], 'version': metadata['Version'],
+        'filename': path.name, 'sha256': calculate_file_sha256(path),
+    }
+
+
+def create_manifest():
+    packages = {}
+    for kind in ('kernel', 'application', 'setup'):
+        for name in Path(f'out/{kind}-packages.list').read_text().splitlines():
+            path = Path(name)
+            packages[path.name] = path
+    manifest = {'files': repository_files(), 'packages': [package_metadata(path) for path in packages.values()]}
+    return manifest, packages
+
+
+def prepare_private_deployment_file(filename):
+    path = Path('.artifacts/deploy') / filename
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    path.parent.chmod(0o700)
+    path.touch(mode=0o600, exist_ok=True)
+    path.chmod(0o600)
+    return path
+
+
+def write_manifest(manifest):
+    metadata = prepare_private_deployment_file('manifest.json')
+    metadata.write_text(json.dumps(manifest))
+    return metadata
+
+
+def create_bundle(manifest, packages, user_config):
+    output = prepare_private_deployment_file('cosmos.tar.gz')
     with tarfile.open(output, 'w:gz', compresslevel=1) as archive:
-        archive.add('.', arcname='repository', filter=filter_bundle_member)
-        archive.add('out/wizard/cosmos-setup', arcname='cosmos-setup')
-        archive.add('tools/deploy-on-device.sh', arcname='deploy-on-device.sh')
+        for name in manifest['plan']['changed']:
+            archive.add(name, arcname='repository/' + name, recursive=False)
+        for name in manifest['plan']['packages']:
+            archive.add(packages[name], arcname='packages/' + name)
+        helpers = (
+            'deploy-on-device.sh', 'deploy-run.sh', 'deploy-state.py',
+            'deploy-prepare.yml', 'log-output.py', 'package_files.py',
+        )
+        for name in helpers:
+            archive.add('tools/' + name, arcname=name)
+        metadata = write_manifest(manifest)
+        archive.add(metadata, arcname='manifest.json')
         if user_config.is_file():
             archive.add(user_config, arcname='nvim-user.lua')
     return output
+
+
+def read_deployment_plan(console, manifest):
+    metadata = write_manifest(manifest)
+    archive_path = prepare_private_deployment_file('plan.tar')
+    with tarfile.open(archive_path, 'w') as archive:
+        archive.add(metadata, arcname='manifest.json')
+        archive.add('tools/deploy-state.py', arcname='deploy-state.py')
+        archive.add('tools/package_files.py', arcname='package_files.py')
+    console.transfer_file(
+        archive_path, '/tmp/cosmos-deploy-plan.tar',
+        'install -m600 /dev/null /tmp/cosmos-deploy-plan.tar',
+    )
+    result = console.run('''set -e
+mkdir -p /tmp/cosmos-deploy-plan
+tar -xf /tmp/cosmos-deploy-plan.tar -C /tmp/cosmos-deploy-plan
+python3 /tmp/cosmos-deploy-plan/deploy-state.py plan /tmp/cosmos-deploy-plan/manifest.json
+rm -rf /tmp/cosmos-deploy-plan /tmp/cosmos-deploy-plan.tar
+''', timeout=120)
+    return json.loads(result)
 
 
 def read_deployment_log_protocol(console, offset):
@@ -139,7 +223,6 @@ def follow_deployment(console):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--device')
-    parser.add_argument('--version', default='dev')
     config_home = Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home() / '.config')))
     parser.add_argument('--user-config', type=Path, default=config_home / 'cosmos/nvim.lua')
     args = parser.parse_args()
@@ -149,21 +232,28 @@ def main():
         port = devices[0]
     if port not in devices:
         raise SystemExit('Connect one Cosmo running Linux, or select it with make deploy DEVICE=/dev/ttyACM…')
-    bundle = create_bundle(args.user_config)
+    manifest, packages = create_manifest()
     with PhoneUsbConsole(port) as console:
         require_installation_shell(console)
-        interface = find_usb_network_interface(port)
-        configure_host_usb_profile(interface)
-        subprocess.run(['nmcli', 'connection', 'up', PROFILE], check=True)
-        configure_phone_usb_network(console)
-        require_phone_internet_access(console)
+        plan = read_deployment_plan(console, manifest)
+        manifest['plan'] = plan
+        if not (plan['changed'] or plan['deleted'] or plan['packages'] or plan['provision']):
+            print('CosmOS already matches this build.')
+            return
+        print(
+            f"Deploying {len(plan['changed'])} files, {len(plan['deleted'])} deletions, "
+            f"{len(plan['packages'])} packages.", flush=True,
+        )
+        bundle = create_bundle(manifest, packages, args.user_config)
+        prepare_network(console, port)
         target = '/tmp/cosmos-deploy.tar.gz'
         console.transfer_file(bundle, target, f'install -m 600 /dev/null {target}')
         console.run(f'''set -e
+rm -rf /tmp/cosmos-deploy
 mkdir -p /tmp/cosmos-deploy
 tar -xzf {target} -C /tmp/cosmos-deploy
 rm -f /run/cosmos-deploy.status
-COSMOS_DEPLOY_VERSION={shlex.quote(args.version)} nohup setsid bash /tmp/cosmos-deploy/deploy-on-device.sh \\
+nohup setsid bash /tmp/cosmos-deploy/deploy-run.sh \\
     /tmp/cosmos-deploy > /var/log/cosmos-deploy.log 2>&1 < /dev/null &
 printf '%s\\n' "$!" > /run/cosmos-deploy.pid
 ''')

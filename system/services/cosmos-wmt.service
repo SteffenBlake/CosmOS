@@ -5,9 +5,9 @@ Before=cosmos-wifi.service
 
 [Service]
 Type=simple
-ExecStartPre=/usr/local/libexec/cosmos-radio-firmware
-ExecStartPre=/usr/local/bin/cosmos-wifi-init control
-ExecStart=/usr/local/libexec/cosmos-wmtd -p /lib/firmware
+ExecStartPre=/usr/libexec/cosmos-radio-firmware
+ExecStartPre=/usr/libexec/cosmos-wifi-init control
+ExecStart=/usr/lib/cosmos/kernel/%v/cosmos-wmtd -p /lib/firmware
 TimeoutStartSec=30
 
 [Install]

@@ -1,0 +1,18 @@
+---
+- name: Prepare changed Stow configuration
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Read installed account
+      ansible.builtin.set_fact:
+        cosmos_account: "{{ lookup('file', '/etc/cosmos/account.json') | from_json }}"
+
+    - name: Remove existing Stow links before synchronizing sources
+      ansible.builtin.command:
+        argv:
+          - stow
+          - --delete
+          - '--dir=/home/{{ cosmos_account.username }}/CosmOS/stow'
+          - '--target=/home/{{ cosmos_account.username }}'
+          - '{{ item }}'
+      loop: '{{ cosmos_deploy_stow_packages }}'

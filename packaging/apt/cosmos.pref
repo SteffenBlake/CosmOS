@@ -1,0 +1,3 @@
+Package: neovim codex discordo lazydocker ohmyzsh cosmos-* linux-image-*-cosmos-*
+Pin: release o=CosmOS
+Pin-Priority: 1001

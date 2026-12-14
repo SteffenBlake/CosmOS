@@ -5,7 +5,7 @@ if ! tr '\0' '\n' </sys/firmware/devicetree/base/compatible | grep -qx 'planet,c
   echo 'Unsupported internal Wi-Fi hardware: no CosmOS radio profile matches this board.' >&2
   exit 1
 fi
-if [[ $(cat /usr/local/lib/cosmos/radio-release) != "$(uname -r)" ]]; then
+if [[ $(cat /usr/lib/cosmos/kernel/$(uname -r)/radio-release) != "$(uname -r)" ]]; then
   echo 'Radio modules do not match the running kernel. Boot the matching CosmOS boot image.' >&2
   exit 1
 fi
@@ -27,7 +27,7 @@ report_ready_wifi_interface() {
 
 case "${1:-}" in
   control)
-    for module in pennyos_shim btif wmt_drv; do
+    for module in connadp btif wmt_drv; do
       modprobe "$module"
     done
     ;;

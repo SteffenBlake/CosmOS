@@ -1,0 +1,6 @@
+Types: deb
+URIs: https://steffenblake.github.io/CosmOS/
+Suites: stable
+Components: main
+Architectures: arm64
+Signed-By: /usr/share/keyrings/cosmos-archive-keyring.asc

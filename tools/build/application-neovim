@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source_directory=/work/upstream/neovim
+build_directory=$1
+stage_directory=$2
+toolchain=/work/tools/build/arm64-toolchain.cmake
+install -d "$build_directory/host"
+cc -shared -fPIC -DNVIM_NLUA0 -I/usr/include/luajit-2.1 -I"$source_directory/src" \
+  "$source_directory/src/nlua0.c" "$source_directory"/src/mpack/*.c "$source_directory"/src/lpeg/*.c \
+  -o "$build_directory/host/nlua0.so"
+cmake -S "$source_directory/cmake.deps" -B "$build_directory/deps" -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE="$toolchain" -DUSE_BUNDLED_LUAJIT=OFF \
+  -DLUAJIT_INCLUDE_DIR=/usr/include/luajit-2.1 \
+  -DLUAJIT_LIBRARY=/usr/lib/aarch64-linux-gnu/libluajit-5.1.so
+cmake --build "$build_directory/deps" --parallel "${JOBS:-4}"
+cmake -S "$source_directory" -B "$build_directory/nvim" -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE="$toolchain" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+  -DDEPS_PREFIX="$build_directory/deps/usr" -DLUA_PRG=/usr/bin/luajit -DLUA_GEN_PRG=/usr/bin/luajit \
+  -DNLUA0_HOST_PRG="$build_directory/host/nlua0.so" \
+  -DLUAJIT_INCLUDE_DIR=/usr/include/luajit-2.1 \
+  -DLUAJIT_LIBRARY=/usr/lib/aarch64-linux-gnu/libluajit-5.1.so
+cmake --build "$build_directory/nvim" --parallel "${JOBS:-4}"
+DESTDIR="$stage_directory" cmake --install "$build_directory/nvim" --strip

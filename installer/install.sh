@@ -88,7 +88,7 @@ if [ -b /dev/block/by-name/DEBIAN_KDE ]; then
   [ "$("$BB" readlink -f /dev/block/by-name/DEBIAN_KDE)" = "$boot" ] || fail 'Select the existing DEBIAN_KDE slot'
 fi
 [ "$(getprop ro.product.device)" = Cosmo_Communicator ] || fail 'Not a Cosmo Communicator'
-[ -r "$INSTALLER_DIR/device.conf" ] || fail 'Installer device metadata is missing'
+[ -r "$INSTALLER_DIR/device.conf" ] || fail 'Installer image metadata is missing'
 . "$INSTALLER_DIR/device.conf"
 for value in "${ROOTFS_MIB:-}" "${BOOT_BYTES:-}"; do
   case "$value" in
@@ -98,13 +98,7 @@ for value in "${ROOTFS_MIB:-}" "${BOOT_BYTES:-}"; do
   esac
   [ "$value" -gt 0 ] || fail 'Image size must be positive'
 done
-[ -n "${EXPECTED_BUILD:-}" ] && [ -n "${EXPECTED_DTBO:-}" ] &&
-  [ -n "${ROOTFS_SHA256:-}" ] && [ -n "${BOOT_SHA256:-}" ] || fail 'Incomplete installer device metadata'
-firmware=$(getprop ro.build.display.id)
-[ "$firmware" = "$EXPECTED_BUILD" ] ||
-  fail 'Android firmware differs from the device used to validate this build'
-dtbo_sha256=$("$BB" sha256sum /dev/block/by-name/dtbo | "$BB" awk '{print $1}')
-[ "$dtbo_sha256" = "$EXPECTED_DTBO" ] || fail 'Vendor device-tree overlay differs from the validated device'
+[ -n "${ROOTFS_SHA256:-}" ] && [ -n "${BOOT_SHA256:-}" ] || fail 'Incomplete installer image metadata'
 "$BB" sha256sum -c payloads.sha256 > /tmp/cosmos-checksums.log 2>&1 || fail 'Payload checksum mismatch or missing file'
 bytes=0
 for part in rootfs.part.*; do

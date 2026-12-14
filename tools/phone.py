@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Select a connected Cosmo and read the boot metadata needed for packaging."""
+"""Access rooted Android phones and collect boot data for compatibility comparisons."""
 import json
 import os
 from pathlib import Path
@@ -66,16 +66,6 @@ def read_phone_boot_identity(serial):
     return dict(model=model, android_build=android_build, serial=serial)
 
 
-def cached_boot_data_matches(identity):
-    identity_path = DEVICE_ARTIFACTS / 'identity.json'
-    if not identity_path.exists() or json.loads(identity_path.read_text()) != identity:
-        return False
-    return all(
-        (DEVICE_ARTIFACTS / name).is_file() and (DEVICE_ARTIFACTS / name).stat().st_size
-        for name in ('dtbo.img', 'live.dtb', 'live.dts')
-    )
-
-
 def read_boot_blob(serial, name, command, magic_bytes):
     result = subprocess.run(['adb', '-s', serial, 'exec-out', command], capture_output=True)
     if result.returncode == 0 and result.stdout.startswith(magic_bytes):
@@ -112,9 +102,6 @@ def acquire_boot_metadata(serial):
     if not shutil.which('dtc'):
         raise SystemExit('Missing dtc; install it before acquiring boot metadata.')
     identity = read_phone_boot_identity(serial)
-    if cached_boot_data_matches(identity):
-        print('Using saved boot data for this phone and Android build.')
-        return
     dtbo_command = '''for partition in /dev/block/by-name/dtbo /dev/block/platform/bootdevice/by-name/dtbo; do
     if [ -e "$partition" ]; then
         cat "$partition"

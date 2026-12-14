@@ -14,6 +14,6 @@ if [[ -d ${rootfs_dir} && -n $(ls -A "${rootfs_dir}") ]]; then
 fi
 mmdebstrap --mode=root --architectures=arm64 --variant=minbase \
   --aptopt='Acquire::Check-Valid-Until "false"' --aptopt='Acquire::Retries "5"' \
-  --include=ca-certificates,systemd-sysv,udev,kmod,dbus,git,ansible-core,tzdata,locales,e2fsprogs \
+  --include=ca-certificates,systemd-sysv,udev,kmod,dbus,git,ansible-core,python3-apt,tzdata,locales,e2fsprogs \
   trixie "${rootfs_dir}" "$mirror"
 touch "${rootfs_dir}/.cosmos-bootstrap-complete"

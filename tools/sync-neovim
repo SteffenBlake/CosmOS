@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-set -euo pipefail
-# Lazy installs missing plugins and builds them as the desktop user.
-exec nvim --headless "+lua require('lazy-config.sync').run()" +qa

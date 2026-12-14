@@ -12,8 +12,6 @@ install -m755 out/filesystem-tools/e2fsck out/filesystem-tools/resize2fs "$paylo
 split -b 1024M -d -a 3 out/cosmos-rootfs.img "$payload/rootfs.part."
 python3 - <<'PY'
 import hashlib
-import json
-import shlex
 from pathlib import Path
 
 payload = Path('out/installer/cosmo-customos-installer')
@@ -34,12 +32,9 @@ with (payload / 'payloads.sha256').open('w') as checksums:
     for path in payload_files:
         checksums.write(digest(path) + '  ' + path.name + '\n')
 
-identity = json.loads(Path('.artifacts/device/identity.json').read_text())
 rootfs = Path('out/cosmos-rootfs.img')
 boot = payload / 'cosmos-boot.img'
 metadata = {
-    'EXPECTED_DTBO': digest(Path('.artifacts/device/dtbo.img')),
-    'EXPECTED_BUILD': shlex.quote(identity['android_build']),
     'ROOTFS_MIB': str(rootfs.stat().st_size // 1048576),
     'ROOTFS_SHA256': digest(rootfs),
     'BOOT_BYTES': str(boot.stat().st_size),

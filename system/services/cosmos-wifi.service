@@ -7,7 +7,7 @@ Before=NetworkManager.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/local/bin/cosmos-wifi-init wifi
+ExecStart=/usr/libexec/cosmos-wifi-init wifi
 TimeoutStartSec=90
 
 [Install]

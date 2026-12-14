@@ -1,17 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd /work
-python3 tools/build/prepare-radio.py
-# The vendor Makefile embeds this value in every compiler command. Keep it stable
-# across invocations so Kbuild can reuse unchanged objects.
-build_date=$(git -C build/vendor-radio show -s --format=%cd --date=format:%Y%m%d%H%M%S HEAD)
-export MAKEFLAGS="${MAKEFLAGS:-} DRIVER_BUILD_DATE=$build_date"
-KDIR=/work/build/linux NOCLEAN=1 JOBS="${JOBS:-4}" bash build/radio/build.sh
 mkdir -p out/radio
-for module in compat/pennyos_shim.ko btif/common/btif.ko connectivity/common/wmt_drv.ko \
-  connectivity/wlan/adaptor/wmt_chrdev_wifi.ko connectivity/wlan/core/gen3/wlan_drv_gen3.ko; do
-  install -m644 "build/radio/$module" out/radio/
-done
-aarch64-linux-gnu-strip --strip-debug out/radio/*.ko
-aarch64-linux-gnu-gcc -O2 -Wall -o out/radio/cosmos-wmtd upstream/pennyos/tools/wmt/penny-wmtd.c
-cp out/kernel/release out/radio/release
+helper=$(mktemp /work/out/radio/cosmos-wmtd.XXXXXX)
+trap 'rm -f "$helper"' EXIT
+aarch64-linux-gnu-gcc -O2 -Wall -o "$helper" upstream/pennyos/tools/wmt/penny-wmtd.c
+cmp -s "$helper" out/radio/cosmos-wmtd || install -m755 "$helper" out/radio/cosmos-wmtd
+cmp -s out/kernel/release out/radio/release || cp out/kernel/release out/radio/release

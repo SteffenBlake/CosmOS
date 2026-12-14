@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd /work
+mkdir -p build/initramfs
+cc -O2 -o build/initramfs/gen_init_cpio upstream/linux/usr/gen_init_cpio.c
+busybox=/opt/cosmos-initramfs/usr/bin/busybox
+cat > build/initramfs/list <<EOF
+dir /dev 0755 0 0
+nod /dev/console 0600 0 0 c 5 1
+dir /proc 0755 0 0
+dir /sys 0755 0 0
+dir /bin 0755 0 0
+file /bin/busybox $busybox 0755 0 0
+slink /bin/sh busybox 0777 0 0
+file /init /work/system/init 0755 0 0
+EOF
+build/initramfs/gen_init_cpio -t 0 build/initramfs/list | gzip -n -9 > build/initramfs/ramdisk.gz

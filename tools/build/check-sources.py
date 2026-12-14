@@ -2,7 +2,6 @@
 """Check repository source and provisioning syntax."""
 import ast
 import json
-import os
 from pathlib import Path
 import subprocess
 
@@ -12,21 +11,23 @@ def run(*args):
 
 
 def check_source_syntax(root):
-    for path in [*root.glob('tools/*.py'), *root.glob('tools/build/*.py'), root / 'bin/cosmos-apply']:
+    python_sources = [
+        *root.glob('tools/*.py'),
+        *root.glob('tools/build/*.py'),
+        *root.glob('ansible/library/*.py'),
+        *root.glob('packaging/kernel/*.py'),
+        *root.glob('ansible/callback_plugins/*.py'),
+        *[
+            path for path in (root / 'bin').iterdir()
+            if path.is_file() and path.read_bytes().startswith(b'#!/usr/bin/env python3')
+        ],
+    ]
+    for path in python_sources:
         ast.parse(path.read_text(), filename=str(path))
     for path in [*root.glob('bin/*'), *root.glob('tools/build/*'), *root.glob('installer/*.sh')]:
         if path.is_file() and path.read_bytes().startswith((b'#!/usr/bin/env bash', b'#!/system/bin/sh')):
             run('bash', '-n', str(path))
     run('sh', '-n', str(root / 'system/init'))
-
-
-def check_panel_source(root):
-    panel_check = run(
-        'docker', 'run', '--rm', '--user', f'{os.getuid()}:{os.getgid()}',
-        '-v', f'{root}:/work', '-w', '/work', 'cosmos-build',
-        'python3', 'tools/build/verify-panel.py',
-    )
-    print(panel_check.decode().strip())
 
 
 def check_json_files(root):
@@ -50,7 +51,6 @@ def main():
     root = Path(__file__).resolve().parents[2]
     check_source_syntax(root)
     check_json_files(root)
-    check_panel_source(root)
     check_ansible_syntax(root)
     print('Shell, Python, JSON and Ansible syntax checks passed.')
 

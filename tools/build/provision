@@ -36,7 +36,9 @@ printf 'Acquire::Check-Valid-Until "false";\nAcquire::Retries "5";\n' > "${rootf
 printf 'deb %s trixie main\n' "$mirror" > "${rootfs_dir}/etc/apt/sources.list"
 printf '#!/bin/sh\nexit 101\n' > "${rootfs_dir}/usr/sbin/policy-rc.d"
 chmod 755 "${rootfs_dir}/usr/sbin/policy-rc.d"
-chroot "${rootfs_dir}" apt-get update -qq
+chroot "${rootfs_dir}" apt-get \
+  -o Dir::Etc::sourcelist=sources.list \
+  -o Dir::Etc::sourceparts=- update -qq
 chroot "${rootfs_dir}" groupadd -f render
 mkdir -p \
   "${rootfs_dir}/home/$cosmos_user/CosmOS" \

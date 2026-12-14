@@ -1,8 +1,6 @@
 """USB serial access to the Cosmo's Linux debug console."""
 import base64
 import fcntl
-import hashlib
-import json
 import os
 import re
 from pathlib import Path
@@ -12,8 +10,6 @@ import termios
 import time
 import tty
 import uuid
-
-from phone import DEVICE_ARTIFACTS
 
 
 def read_usb_identity(port):
@@ -212,26 +208,6 @@ def require_installation_shell(console):
         'test -e /dev/disk/by-partlabel/linux',
         timeout=15,
     )
-
-
-def validate_cached_boot_data():
-    for name in ('identity.json', 'dtbo.img', 'live.dtb', 'live.dts'):
-        if not (DEVICE_ARTIFACTS / name).is_file() or not (DEVICE_ARTIFACTS / name).stat().st_size:
-            raise SystemExit(
-                'Saved Cosmo boot data is missing. Run make device with rooted Android connected '
-                'once before using Linux or a desktop card reader.'
-            )
-    identity = json.loads((DEVICE_ARTIFACTS / 'identity.json').read_text())
-    if identity.get('model') != 'Cosmo_Communicator' or not identity.get('android_build'):
-        raise SystemExit('Saved Cosmo boot identity is invalid.')
-
-
-def validate_boot_data_for_device(console):
-    validate_cached_boot_data()
-    expected_dtbo_sha256 = hashlib.sha256((DEVICE_ARTIFACTS / 'dtbo.img').read_bytes()).hexdigest()
-    device_dtbo_sha256 = console.run('sha256sum /dev/disk/by-partlabel/dtbo').split()[0]
-    if device_dtbo_sha256 != expected_dtbo_sha256:
-        raise SystemExit('Linux phone DTBO differs from the saved boot data; stopped.')
 
 
 def discover_sd_cards(console):

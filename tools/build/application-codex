@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+build_directory=$1
+stage_directory=$2
+source_directory="$build_directory/source-tree"
+if [[ ! -d $source_directory ]]; then
+  python3 - "$source_directory" <<'PYTHON'
+import shutil
+import sys
+shutil.copytree('/work/upstream/codex', sys.argv[1], ignore=shutil.ignore_patterns('.git'))
+PYTHON
+fi
+host_architecture=$(dpkg --print-architecture)
+export CARGO_HOME="/work/.artifacts/application-toolchains/$host_architecture/cargo"
+export RUSTUP_HOME="/work/.artifacts/application-toolchains/$host_architecture/rustup"
+export PATH="$CARGO_HOME/bin:$PATH"
+if [[ ! -x $CARGO_HOME/bin/rustup ]]; then
+  curl --proto '=https' --tlsv1.2 --fail --silent --show-error https://sh.rustup.rs \
+    -o "$build_directory/rustup-init.sh"
+  sh "$build_directory/rustup-init.sh" -y --profile minimal --default-toolchain none --no-modify-path
+fi
+export RUSTUP_TOOLCHAIN
+RUSTUP_TOOLCHAIN=$(python3 - "$source_directory/codex-rs/rust-toolchain.toml" <<'PYTHON'
+import sys
+import tomllib
+with open(sys.argv[1], 'rb') as source:
+    print(tomllib.load(source)['toolchain']['channel'])
+PYTHON
+)
+rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+rustup target add aarch64-unknown-linux-gnu
+export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
+export CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc
+export CXX_aarch64_unknown_linux_gnu=aarch64-linux-gnu-g++
+export AR_aarch64_unknown_linux_gnu=aarch64-linux-gnu-ar
+export PKG_CONFIG_ALLOW_CROSS=1
+export PKG_CONFIG_LIBDIR_aarch64_unknown_linux_gnu=/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig
+export BINDGEN_EXTRA_CLANG_ARGS_aarch64_unknown_linux_gnu='--target=aarch64-linux-gnu'
+export CARGO_PROFILE_RELEASE_DEBUG=0
+export CARGO_TARGET_DIR="$build_directory/target"
+export CARGO_BUILD_JOBS="${JOBS:-4}"
+export CODEX_REPO_ROOT="$source_directory"
+export TMPDIR=/work/.artifacts/application-toolchains/codex-tmp
+install -d "$TMPDIR"
+python3 "$source_directory/scripts/build_codex_package.py" \
+  --target aarch64-unknown-linux-gnu --cargo-profile release \
+  --cargo cargo \
+  --package-dir "$stage_directory/usr/lib/codex" --force
+install -d "$stage_directory/usr/bin"
+ln -s ../lib/codex/bin/codex "$stage_directory/usr/bin/codex"

@@ -4,3 +4,22 @@
 [submodule "upstream/pennyos"]
 	path = upstream/pennyos
 	url = https://github.com/planet-community/pennyos
+[submodule "upstream/linux"]
+	path = upstream/linux
+	url = https://github.com/SteffenBlake/linux-cosmo-communicator.git
+	branch = cosmos-6.12
+[submodule "upstream/discordo"]
+	path = upstream/discordo
+	url = https://github.com/ayn2op/discordo.git
+[submodule "upstream/neovim"]
+	path = upstream/neovim
+	url = https://github.com/neovim/neovim.git
+[submodule "upstream/codex"]
+	path = upstream/codex
+	url = https://github.com/openai/codex.git
+[submodule "upstream/lazydocker"]
+	path = upstream/lazydocker
+	url = https://github.com/jesseduffield/lazydocker.git
+[submodule "upstream/ohmyzsh"]
+	path = upstream/ohmyzsh
+	url = https://github.com/ohmyzsh/ohmyzsh.git

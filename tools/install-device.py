@@ -15,7 +15,7 @@ import tempfile
 import card as host_card
 from card import image_size_bytes
 import linux_device
-from phone import acquire_boot_metadata, discover_sd_cards, require_card, require_root, unmount_card
+from phone import discover_sd_cards, require_card, require_root, unmount_card
 
 
 @dataclass(frozen=True)
@@ -180,7 +180,6 @@ def burn_linux(port, name, cid, version):
     image_bytes = image_size_bytes(image)
     with linux_device.PhoneUsbConsole(port) as console:
         linux_device.require_installation_shell(console)
-        linux_device.validate_boot_data_for_device(console)
         card = linux_device.require_card(console, name, cid)
         if image_bytes > card['size']:
             raise SystemExit('Image exceeds SD card capacity; nothing written.')
@@ -220,17 +219,6 @@ def installation_card_path(device, card):
         return device['id']
     prefix = '/dev/block/' if device['kind'] == 'android' else '/dev/'
     return prefix + card['name']
-
-
-def acquire_or_validate_boot_metadata(device):
-    if device['kind'] == 'android':
-        acquire_boot_metadata(device['id'])
-    elif device['kind'] == 'linux':
-        with linux_device.PhoneUsbConsole(device['id']) as console:
-            linux_device.require_installation_shell(console)
-            linux_device.validate_boot_data_for_device(console)
-    else:
-        linux_device.validate_cached_boot_data()
 
 
 def write_installation_target(device, selected, sequence, version, env):
@@ -288,7 +276,6 @@ def install(args):
     selected = select_installation_card(device, available_cards, args.defaults, args.card)
     sequence = host_card.disk_sequence(device['id']) if device['kind'] == 'card' else None
     confirm_sd_card_erasure(installation_card_path(device, selected), args.defaults)
-    acquire_or_validate_boot_metadata(device)
     env = os.environ.copy()
     env['COSMOS_USERNAME'] = username
     env['DEFAULTS'] = '1' if args.defaults else '0'
@@ -301,7 +288,7 @@ def install(args):
         env['PASSWORD_FILE'] = str(Path(secret.name).resolve())
         subprocess.run(
             [
-                'make', 'build', f'VERSION={args.version}', 'DEVICE_SOURCE=cached',
+                'make', 'build', f'VERSION={args.version}',
                 f'COSMOS_USERNAME={username}', f"PASSWORD_FILE={env['PASSWORD_FILE']}",
             ],
             env=env, check=True,
