@@ -6,6 +6,16 @@ if ! test -s out/kernel/release; then
   exit 1
 fi
 rootfs_dir=/work/build/rootfs
+cleanup() {
+  for filesystem in sys proc; do
+    if mountpoint -q "$rootfs_dir/$filesystem"; then
+      umount "$rootfs_dir/$filesystem"
+    fi
+  done
+}
+trap cleanup EXIT
+mount -t proc proc "$rootfs_dir/proc"
+mount -t sysfs sysfs "$rootfs_dir/sys"
 source "${rootfs_dir}/etc/cosmos/account.env"
 install -m600 /dev/null "$rootfs_dir/etc/cosmos/image-build"
 package_directory="$rootfs_dir/tmp/cosmos-kernel-packages"
@@ -47,6 +57,8 @@ enable_budgeting: true
 enable_calculator: true
 EOF
 chroot "${rootfs_dir}" chown -R "$COSMOS_USER:$COSMOS_USER" "$COSMOS_HOME"
+cleanup
+trap - EXIT
 mkdir -p out
 rootfs_contents_mib=$(du -sm "$rootfs_dir" | cut -f1)
 # Reserve ext4 metadata space; recovery expands the filesystem before first boot.
