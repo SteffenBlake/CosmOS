@@ -23,3 +23,6 @@
 [submodule "upstream/ohmyzsh"]
 	path = upstream/ohmyzsh
 	url = https://github.com/ohmyzsh/ohmyzsh.git
+[submodule "upstream/mkbootimg"]
+	path = upstream/mkbootimg
+	url = https://android.googlesource.com/platform/system/tools/mkbootimg
