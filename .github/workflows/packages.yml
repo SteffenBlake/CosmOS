@@ -17,80 +17,251 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+  GH_REPO: ${{ github.repository }}
+
 jobs:
-  packages:
+  metadata:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 360
-    permissions:
-      contents: write
-    env:
-      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Select package version
+        id: version
         run: |
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          echo "VERSION=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
+          echo "version=${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
       - name: Require repository signing key
         env:
           COSMOS_APT_SIGNING_KEY: ${{ secrets.COSMOS_APT_SIGNING_KEY }}
         run: test -n "$COSMOS_APT_SIGNING_KEY"
+
+  applications:
+    name: Package ${{ matrix.application }}
+    needs: metadata
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        application: [codex, neovim, discordo, lazydocker, ohmyzsh]
+    steps:
       - name: Check out release sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.tag || github.ref_name }}
-          submodules: recursive
+          ref: ${{ env.RELEASE_TAG }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Build Debian packages
-        run: make packages
-      - name: Build SD installer image
-        run: make release
-      - name: Create release
+      - name: Check out application source
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release create "$RELEASE_TAG" --verify-tag --generate-notes --draft
-          fi
+          APPLICATION: ${{ matrix.application }}
+        run: git submodule update --init "upstream/$APPLICATION"
+      - name: Build application package
+        env:
+          APPLICATION: ${{ matrix.application }}
+        run: make packages-applications APPLICATION="$APPLICATION"
+      - name: Transfer application package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-${{ matrix.application }}
+          path: |
+            out/packages/*.deb
+            out/application-${{ matrix.application }}-packages.list
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  kernel:
+    needs: metadata
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 360
+    env:
+      VERSION: ${{ needs.metadata.outputs.version }}
+    steps:
+      - name: Check out release sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out kernel and build helpers
+        run: git submodule update --init --recursive upstream/linux upstream/pennyos
+      - name: Build kernel packages and boot image
+        run: make packages-kernel boot
+      - name: Transfer kernel packages and boot image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-kernel
+          path: |
+            out/packages/*.deb
+            out/kernel-packages.list
+            out/kernel/release
+            out/cosmos-boot.img
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  setup:
+    needs: metadata
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.metadata.outputs.version }}
+    steps:
+      - name: Check out release sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build config TUI package
+        run: make packages-setup
+      - name: Transfer config TUI package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-setup
+          path: |
+            out/packages/*.deb
+            out/setup-packages.list
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  base:
+    needs: metadata
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    env:
+      VERSION: ${{ needs.metadata.outputs.version }}
+    steps:
+      - name: Check out release sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out base-system helpers
+        run: git submodule update --init upstream/pennyos
+      - name: Build base system and installer tools
+        run: make -j2 release-base
+      - name: Transfer base system
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-base
+          path: out/release-base.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  history:
+    needs: metadata
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
       - name: Retain previous release packages
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p .artifacts/package-history
+          mkdir -p package-history
           {
             printf '%s\n' "$RELEASE_TAG"
             gh release list --exclude-drafts --exclude-pre-releases --limit 3 --json tagName --jq '.[].tagName'
           } | sort -u |
           while IFS= read -r tag; do
-            assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
-            if grep -q '\.deb$' <<< "$assets"; then
-              gh release download "$tag" --pattern '*.deb' --dir ".artifacts/package-history/$tag"
+            if gh release view "$tag" >/dev/null 2>&1; then
+              assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
+              if grep -q '\.deb$' <<< "$assets"; then
+                gh release download "$tag" --pattern '*.deb' --dir "package-history/$tag"
+              fi
             fi
           done
+          tar -cf package-history.tar package-history
+      - name: Transfer previous packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-history
+          path: package-history.tar
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  image:
+    needs: [metadata, kernel, setup, base]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.metadata.outputs.version }}
+    steps:
+      - name: Check out release sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - name: Download base system
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-base
+          path: out
+      - name: Download kernel packages and boot image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages-kernel
+          path: out
+      - name: Download config TUI package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages-setup
+          path: out
+      - name: Assemble SD installer image
+        run: make assemble-release
+      - name: Transfer installer image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-image
+          path: |
+            out/CosmOS-${{ env.VERSION }}-arm64.img.xz
+            out/SHA256SUMS
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  repository:
+    needs: [applications, kernel, setup, history]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: Check out release sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - name: Download packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: packages-*
+          merge-multiple: true
+          path: out
+      - name: Download previous packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-history
+          path: .artifacts
+      - name: Extract previous packages
+        run: tar -xf .artifacts/package-history.tar -C .artifacts
+      - name: Prepare repository tools
+        run: make builder
       - name: Sign APT repository
         env:
           COSMOS_APT_SIGNING_KEY: ${{ secrets.COSMOS_APT_SIGNING_KEY }}
         run: |
-          test -n "$COSMOS_APT_SIGNING_KEY"
           export GNUPGHOME="$RUNNER_TEMP/cosmos-signing"
           install -d -m 700 "$GNUPGHOME"
           trap 'gpgconf --kill all; rm -rf "$GNUPGHOME"' EXIT
           printf '%s' "$COSMOS_APT_SIGNING_KEY" | gpg --batch --import
-          python3 tools/apt-repository.py --packages out/kernel-packages.list \
-            --packages out/application-packages.list --packages out/setup-packages.list \
+          python3 tools/apt-repository.py --packages out/packages \
             --packages .artifacts/package-history --signing-home "$GNUPGHOME"
-      - name: Publish packages and installer image
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          assets=$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')
-          while IFS= read -r package; do
-            if ! grep -Fxq "${package##*/}" <<< "$assets"; then
-              gh release upload "$RELEASE_TAG" "$package"
-            fi
-          done < <(cat out/kernel-packages.list out/application-packages.list out/setup-packages.list)
-          gh release upload "$RELEASE_TAG" "out/CosmOS-$VERSION-arm64.img.xz" out/SHA256SUMS --clobber
-          gh release edit "$RELEASE_TAG" --draft=false
       - name: Upload APT repository
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
@@ -98,8 +269,44 @@ jobs:
           path: out/apt
           retention-days: 7
 
+  publish:
+    needs: [metadata, applications, kernel, setup, image, repository]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.metadata.outputs.version }}
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: packages-*
+          merge-multiple: true
+          path: out
+      - name: Download installer image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer-image
+          path: out
+      - name: Publish packages and installer image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --verify-tag --generate-notes --draft
+          fi
+          assets=$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')
+          for package in out/packages/*.deb; do
+            if ! grep -Fxq "${package##*/}" <<< "$assets"; then
+              gh release upload "$RELEASE_TAG" "$package"
+            fi
+          done
+          gh release upload "$RELEASE_TAG" "out/CosmOS-$VERSION-arm64.img.xz" out/SHA256SUMS --clobber
+          gh release edit "$RELEASE_TAG" --draft=false
+
   deploy:
-    needs: packages
+    needs: [repository, publish]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     permissions:
