@@ -14,8 +14,10 @@ RELEASE_IMAGE := $(IMAGE).xz
 KERNEL_OUTPUTS := out/kernel/Image.gz out/kernel/mt6771-planet-cosmocom.dtb out/kernel/release \
 	out/kernel/.config out/kernel/System.map out/modules/.installed
 INITRAMFS_INPUTS := tools/build/initramfs system/init upstream/linux/usr/gen_init_cpio.c
-PROVISION_INPUTS := $(shell find ansible bin LICENSES stow/kitty system/services system/keyboard system/udev \
-	packaging/apt -print) sources.lock.json \
+PROVISION_INPUTS := ansible/image.yml ansible/vars/defaults.yml ansible/library/cosmos_sync_commands.py \
+	$(shell find ansible/roles/base ansible/roles/hardware ansible/roles/preferences \
+	ansible/roles/repository ansible/roles/session bin LICENSES stow/kitty system/services system/keyboard \
+	system/udev packaging/apt -type f -o -type l) \
 	tools/build/provision tools/build/stage-bootstrap-files
 ROOTFS_OUTPUTS := out/cosmos-rootfs.img out/packages-arm64.lock
 
@@ -87,30 +89,42 @@ out/wizard/cosmos-setup: $(WIZARD_INPUTS)
 	./tools/build/run wizard
 	@touch $@
 
-bootstrap: build/rootfs/.cosmos-bootstrap-complete
-build/rootfs/.cosmos-bootstrap-complete: tools/build/bootstrap sources.lock.json build/.cosmos-builder-ready
+build/bootstrap-inputs: FORCE build/.cosmos-builder-ready
+	@python3 tools/build-inputs.py $@ tools/build/bootstrap tools/build/Dockerfile \
+		ansible/vars/bootstrap-packages.yml \
+		--value "$$(python3 -c 'import json; print(json.load(open("sources.lock.json"))["debian_snapshot"])')"
+
+bootstrap: build/bootstrap-rootfs/.cosmos-bootstrap-complete
+build/bootstrap-rootfs/.cosmos-bootstrap-complete: build/bootstrap-inputs
 	./tools/build/run bootstrap
 
-# Repackage when the image version or source commit changes.
+# Record the source revision in the assembled image.
 FORCE:
 out/build-version: FORCE
 	@mkdir -p out
 	@build_identity=$$(printf '%s\n' '$(VERSION)' "$$(git rev-parse HEAD)"); \
 		printf '%s\n' "$$build_identity" | cmp -s - $@ || printf '%s\n' "$$build_identity" > $@
 
-provision: out/packages-arm64.lock
+out/package-version: FORCE
+	@mkdir -p out
+	@printf '%s\n' '$(VERSION)' | cmp -s - $@ || printf '%s\n' '$(VERSION)' > $@
+
+provision: build/provisioned-rootfs/.cosmos-provision-complete out/base-packages-arm64.lock
 .artifacts/image-account.json: FORCE
 	@python3 tools/configure-account.py
 
-out/packages-arm64.lock: $(PROVISION_INPUTS) .artifacts/image-account.json \
-	build/rootfs/.cosmos-bootstrap-complete build/.cosmos-builder-ready
+build/provision-inputs: FORCE .artifacts/image-account.json
+	@python3 tools/build-inputs.py $@ $(PROVISION_INPUTS) .artifacts/image-account.json
+
+build/provisioned-rootfs/.cosmos-provision-complete out/base-packages-arm64.lock &: \
+	build/provision-inputs build/bootstrap-rootfs/.cosmos-bootstrap-complete build/.cosmos-builder-ready
 	@mkdir -p out
 	./tools/build/run provision
 
 packages: packages-kernel packages-applications packages-setup
 
 packages-kernel: out/kernel-packages.list
-out/kernel-packages.list: $(KERNEL_OUTPUTS) $(RADIO_OUTPUTS) out/build-version \
+out/kernel-packages.list: $(KERNEL_OUTPUTS) $(RADIO_OUTPUTS) out/package-version \
 	tools/packages.py tools/package_files.py $(wildcard packaging/kernel/*) tools/build/packages-kernel $(INITRAMFS_INPUTS) \
 	upstream/linux/LICENSES/preferred/GPL-2.0 LICENSE src/Radio/PROTOCOL.json \
 	$(shell find upstream/mkbootimg -name "*.py") LICENSES/Apache-2.0 \
@@ -137,7 +151,7 @@ $(APPLICATION_MANIFEST): FORCE tools/application_packages.py tools/codex_release
 	./tools/build/run packages-applications $(if $(APPLICATION),--application "$(APPLICATION)")
 
 packages-setup: out/setup-packages.list
-out/setup-packages.list: out/wizard/cosmos-setup out/build-version tools/packages.py tools/package_files.py \
+out/setup-packages.list: out/wizard/cosmos-setup out/package-version tools/packages.py tools/package_files.py \
 	tools/build/packages-setup build/.cosmos-builder-ready
 	./tools/build/run packages-setup
 
@@ -147,8 +161,8 @@ repository: packages
 		$(if $(SIGNING_HOME),--signing-home "$(SIGNING_HOME)")
 
 rootfs: out/cosmos-rootfs.img
-out/cosmos-rootfs.img: out/kernel-packages.list out/setup-packages.list out/build-version \
-	out/packages-arm64.lock tools/build/rootfs bin/cosmos-first-boot
+$(ROOTFS_OUTPUTS) &: out/kernel-packages.list out/setup-packages.list out/build-version \
+	build/provisioned-rootfs/.cosmos-provision-complete tools/build/rootfs bin/cosmos-first-boot
 	./tools/build/run rootfs
 
 compare: kernel
@@ -193,7 +207,8 @@ check: builder
 
 # Device acquisitions and download caches stay in .artifacts.
 clean:
-	@if [ -d build/rootfs ] && [ "$$(id -u)" -ne 0 ]; then \
+	@if [ "$$(id -u)" -ne 0 ] && \
+		{ [ -d build/bootstrap-rootfs ] || [ -d build/provisioned-rootfs ] || [ -d build/rootfs ]; }; then \
 		echo 'The generated root filesystem contains root-owned files. Run sudo make clean.' >&2; \
 		exit 1; \
 	fi

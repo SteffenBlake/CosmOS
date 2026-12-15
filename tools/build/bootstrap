@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd /work
-rootfs_dir=/work/build/rootfs
+rootfs_dir=/work/build/bootstrap-rootfs
 snapshot=$(python3 -c 'import json; print(json.load(open("sources.lock.json"))["debian_snapshot"])')
 mirror="http://snapshot.debian.org/archive/debian/$snapshot/"
-if [[ -e ${rootfs_dir}/.cosmos-bootstrap-complete ]]; then
-  touch "${rootfs_dir}/.cosmos-bootstrap-complete"
-  exit 0
-fi
-if [[ -d ${rootfs_dir} && -n $(ls -A "${rootfs_dir}") ]]; then
-  echo 'Incomplete rootfs exists; inspect it before retrying.' >&2
-  exit 1
-fi
+# Each package-input change starts a fresh reusable Debian filesystem.
+rm -rf "$rootfs_dir"
+bootstrap_packages=$(python3 - <<'PYTHON'
+from pathlib import Path
+import yaml
+
+packages = yaml.safe_load(Path('ansible/vars/bootstrap-packages.yml').read_text())
+print(','.join(packages['cosmos_bootstrap_packages']))
+PYTHON
+)
+essential_packages=ca-certificates,systemd-sysv,udev,kmod,dbus,git,ansible-core,python3-apt,tzdata,locales,e2fsprogs
 mmdebstrap --mode=root --architectures=arm64 --variant=minbase \
   --aptopt='Acquire::Check-Valid-Until "false"' --aptopt='Acquire::Retries "5"' \
-  --include=ca-certificates,systemd-sysv,udev,kmod,dbus,git,ansible-core,python3-apt,tzdata,locales,e2fsprogs \
+  --include="$essential_packages,$bootstrap_packages" \
   trixie "${rootfs_dir}" "$mirror"
 touch "${rootfs_dir}/.cosmos-bootstrap-complete"

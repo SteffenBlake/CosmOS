@@ -6,6 +6,12 @@ if ! test -s out/kernel/release; then
   exit 1
 fi
 rootfs_dir=/work/build/rootfs
+rm -rf "$rootfs_dir"
+cp -a --reflink=auto /work/build/provisioned-rootfs "$rootfs_dir"
+rm -f "$rootfs_dir/.cosmos-bootstrap-complete" "$rootfs_dir/.cosmos-provision-complete"
+rm -rf "$rootfs_dir/var/lib/apt/lists/"*
+rm -f "$rootfs_dir/var/cache/apt/archives/"*.deb
+rm -f "$rootfs_dir/var/cache/apt/pkgcache.bin" "$rootfs_dir/var/cache/apt/srcpkgcache.bin"
 cleanup() {
   for filesystem in sys proc; do
     if mountpoint -q "$rootfs_dir/$filesystem"; then

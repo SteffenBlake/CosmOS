@@ -12,6 +12,7 @@
     name: packages
   vars:
     requested_packages: '{{ cosmos_packages.base }}'
+  when: not cosmos_chroot | bool
 
 - name: Install post-setup system controls
   ansible.builtin.include_role:

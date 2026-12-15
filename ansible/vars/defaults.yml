@@ -1,0 +1,27 @@
+---
+cosmos_chroot: false
+username: '{{ cosmos_user }}'
+auto_login: false
+keyboard_layout: cosmos
+keyboard_variant: jp
+hostname: cosmos
+timezone: Etc/UTC
+nerd_font: UbuntuMono
+nerd_font_version: v3.5.1
+nerd_font_checksum: ''
+wifi_enabled: true
+wifi_profile: ''
+enable_sms: false
+calibre_url: ''
+font_size: 12
+theme: dark
+enable_discord: true
+enable_email: true
+enable_reader: true
+enable_budgeting: true
+enable_calculator: true
+cosmos_account: "{{ lookup('file', '/etc/cosmos/account.json') | from_json }}"
+cosmos_user: '{{ cosmos_account.username }}'
+cosmos_home: '/home/{{ cosmos_user }}'
+cosmos_repo: '{{ cosmos_home }}/CosmOS'
+cosmos_stow_directory: '{{ cosmos_repo }}/stow'

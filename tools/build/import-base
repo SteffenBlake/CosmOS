@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd /work
-if [[ -d build/rootfs ]]; then
-  echo 'Image assembly requires a fresh checkout; build/rootfs already exists.' >&2
+if [[ -d build/provisioned-rootfs ]]; then
+  echo 'Image assembly requires a fresh checkout; build/provisioned-rootfs already exists.' >&2
   exit 1
 fi
 tar --numeric-owner --same-owner --acls --xattrs --xattrs-include='*' -I zstd -xf out/release-base.tar.zst

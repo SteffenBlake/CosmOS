@@ -1,21 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd /work
-rootfs_dir=/work/build/rootfs
+rootfs_dir=/work/build/provisioned-rootfs
+rm -rf "$rootfs_dir"
+cp -a --reflink=auto /work/build/bootstrap-rootfs "$rootfs_dir"
 cosmos_user=$(python3 -c 'import json; print(json.load(open(".artifacts/image-account.json"))["username"])')
-if [[ -f ${rootfs_dir}/etc/cosmos/account.env ]]; then
-  previous_user=$(bash -c 'source "$1"; printf "%s" "$COSMOS_USER"' bash "${rootfs_dir}/etc/cosmos/account.env")
-  if [[ $previous_user != "$cosmos_user" ]]; then
-    chroot "$rootfs_dir" userdel --remove "$previous_user"
-  fi
-fi
 install -d -m755 "${rootfs_dir}/etc/cosmos"
 install -m600 .artifacts/image-account.json "${rootfs_dir}/etc/cosmos/account.json"
 printf 'COSMOS_USER=%s\nCOSMOS_HOME=/home/%s\n' "$cosmos_user" "$cosmos_user" \
   > "${rootfs_dir}/etc/cosmos/account.env"
 chmod 644 "${rootfs_dir}/etc/cosmos/account.env"
-snapshot=$(python3 -c 'import json; print(json.load(open("sources.lock.json"))["debian_snapshot"])')
-mirror="http://snapshot.debian.org/archive/debian/$snapshot/"
 
 cleanup() {
   for directory in dev/pts dev sys proc; do
@@ -32,27 +26,21 @@ mountpoint -q "${rootfs_dir}/sys" || mount -t sysfs sys "${rootfs_dir}/sys"
 mountpoint -q "${rootfs_dir}/dev" || mount --rbind /dev "${rootfs_dir}/dev"
 mount --make-rslave "${rootfs_dir}/dev"
 cp /etc/resolv.conf "${rootfs_dir}/etc/resolv.conf"
-printf 'Acquire::Check-Valid-Until "false";\nAcquire::Retries "5";\n' > "${rootfs_dir}/etc/apt/apt.conf.d/99snapshot"
-printf 'deb %s trixie main\n' "$mirror" > "${rootfs_dir}/etc/apt/sources.list"
 printf '#!/bin/sh\nexit 101\n' > "${rootfs_dir}/usr/sbin/policy-rc.d"
 chmod 755 "${rootfs_dir}/usr/sbin/policy-rc.d"
-chroot "${rootfs_dir}" apt-get \
-  -o Dir::Etc::sourcelist=sources.list \
-  -o Dir::Etc::sourceparts=- update -qq
 chroot "${rootfs_dir}" groupadd -f render
 mkdir -p \
   "${rootfs_dir}/home/$cosmos_user/CosmOS" \
   "${rootfs_dir}/usr/local/libexec" \
   "${rootfs_dir}/usr/local/share/cosmos" \
   "${rootfs_dir}/var/lib/cosmos"
-bash /work/tools/build/stage-bootstrap-files
+COSMOS_ROOTFS="$rootfs_dir" bash /work/tools/build/stage-bootstrap-files
 chroot "${rootfs_dir}" ansible-playbook \
-  -i localhost, -c local "/tmp/cosmos-bootstrap/ansible/provision.yml" \
+  -i localhost, -c local "/tmp/cosmos-bootstrap/ansible/image.yml" \
   -e cosmos_chroot=true -e cosmos_repo=/tmp/cosmos-bootstrap \
   -e cosmos_stow_directory="/home/$cosmos_user/CosmOS/stow"
 chroot "${rootfs_dir}" systemctl --root=/ enable getty@tty1.service serial-getty@ttyGS0.service
-chroot "${rootfs_dir}" apt-get clean
-rm -rf "${rootfs_dir}/tmp/cosmos-bootstrap" "${rootfs_dir}/var/lib/apt/lists/"*
+rm -rf "${rootfs_dir}/tmp/cosmos-bootstrap"
 rm -f \
   "${rootfs_dir}/var/cache/apt/pkgcache.bin" \
   "${rootfs_dir}/var/cache/apt/srcpkgcache.bin" \
@@ -60,5 +48,6 @@ rm -f \
   "${rootfs_dir}/usr/bin/qemu-aarch64-static"
 cleanup
 mkdir -p out
-chroot "${rootfs_dir}" dpkg-query -W -f='${Package}\t${Version}\n' > out/packages-arm64.lock
-chown "$(stat -c '%u:%g' /work)" out/packages-arm64.lock
+chroot "${rootfs_dir}" dpkg-query -W -f='${Package}\t${Version}\n' > out/base-packages-arm64.lock
+chown "$(stat -c '%u:%g' /work)" out/base-packages-arm64.lock
+touch "$rootfs_dir/.cosmos-provision-complete"

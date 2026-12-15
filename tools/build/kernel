@@ -29,15 +29,26 @@ done
 make -C "$kernel_source" O="$kernel_output" -j"${JOBS:-4}" \
   Image.gz mediatek/mt6771-planet-cosmocom.dtb modules
 mkdir -p out/kernel out/modules
-module_stage=$(mktemp -d /work/out/modules-stage.XXXXXX)
-trap 'rm -rf "$module_stage"' EXIT
-make -C "$kernel_source" O="$kernel_output" \
-  INSTALL_MOD_PATH="$module_stage" INSTALL_MOD_STRIP=1 modules_install
-find "$module_stage" -type l \( -name build -o -name source \) -delete
-if [[ ! -f out/modules/.installed ]] || ! diff -qr "$module_stage/lib" out/modules/lib >/dev/null 2>&1; then
+module_inputs=$(mktemp /work/build/modules-inputs.XXXXXX)
+trap 'rm -f "$module_inputs"' EXIT
+{
+  find "$kernel_output" -name '*.ko' -printf '%P %s %T@\n' | sort
+  sha256sum "$kernel_output/modules.order" "$kernel_output/modules.builtin" \
+    "$kernel_output/modules.builtin.modinfo"
+  make -s -C "$kernel_source" O="$kernel_output" kernelrelease
+} > "$module_inputs"
+if [[ ! -d out/modules/lib ]] || ! cmp -s "$module_inputs" build/modules-inputs; then
+  module_stage=$(mktemp -d /work/out/modules-stage.XXXXXX)
+  trap 'rm -f "$module_inputs"; rm -rf "$module_stage"' EXIT
+  make -C "$kernel_source" O="$kernel_output" \
+    INSTALL_MOD_PATH="$module_stage" INSTALL_MOD_STRIP=1 modules_install
+  find "$module_stage" -type l \( -name build -o -name source \) -delete
   rm -rf out/modules/lib
   mv "$module_stage/lib" out/modules/lib
+  mv "$module_inputs" build/modules-inputs
   touch out/modules/.installed
+else
+  echo 'Kernel module staging: cached'
 fi
 for source in arch/arm64/boot/Image.gz arch/arm64/boot/dts/mediatek/mt6771-planet-cosmocom.dtb \
   .config System.map; do

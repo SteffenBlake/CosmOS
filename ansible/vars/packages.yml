@@ -1,0 +1,49 @@
+---
+cosmos_packages:
+  base: "{{ cosmos_bootstrap_packages }}"
+  controls:
+    - alsa-utils
+    - systemd-zram-generator
+    - brightnessctl
+    - python3-evdev
+  navigation:
+    - git
+    - ripgrep
+    - fd-find
+    - make
+    - gcc
+    - libc6-dev
+    - lazygit
+    - wl-clipboard
+    - aptitude
+    - neovim
+    - codex
+    - ohmyzsh
+    - lazydocker
+    - zsh
+    - zsh-autosuggestions
+    - zsh-syntax-highlighting
+    - bash-completion
+    - gh
+    - openssh-client
+    - openssh-server
+    - docker.io
+    - docker-cli
+    - fzf
+    - mpv
+    - ffmpeg
+    - imagemagick
+    - libnotify-bin
+    - python3-dbus-next
+    - openvpn
+    - network-manager-openvpn
+  email:
+    - aerc
+  budgeting:
+    - hledger
+    - python3-venv
+    - python3-pip
+  reader:
+    - unzip
+  discord:
+    - discordo

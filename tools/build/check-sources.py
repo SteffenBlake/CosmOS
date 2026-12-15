@@ -41,10 +41,11 @@ def check_json_files(root):
 
 
 def check_ansible_syntax(root):
-    run(
-        'docker', 'run', '--rm', '-v', f'{root}:/work:ro', '-w', '/work', 'cosmos-build',
-        'ansible-playbook', '-i', 'localhost,', '-c', 'local', '--syntax-check', 'ansible/provision.yml',
-    )
+    for playbook in ('ansible/provision.yml', 'ansible/image.yml'):
+        run(
+            'docker', 'run', '--rm', '-v', f'{root}:/work:ro', '-w', '/work', 'cosmos-build',
+            'ansible-playbook', '-i', 'localhost,', '-c', 'local', '--syntax-check', playbook,
+        )
 
 
 def main():
