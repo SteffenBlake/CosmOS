@@ -19,7 +19,7 @@ kernel_release=$(cat out/kernel/release)
 chroot "$rootfs_dir" dpkg --configure cosmos-kernel-support "linux-image-$kernel_release" cosmos-kernel cosmos-setup
 rm -rf "$package_directory"
 rm "$rootfs_dir/etc/cosmos/image-build"
-chroot "$rootfs_dir" systemctl enable cosmos-wmt.service cosmos-wifi.service
+chroot "$rootfs_dir" systemctl --root=/ enable cosmos-wmt.service cosmos-wifi.service
 chroot "$rootfs_dir" dpkg-query -W -f='${Package}\t${Version}\n' > out/packages-arm64.lock
 source_revision=$(git -c safe.directory=/work rev-parse HEAD)
 python3 - "$rootfs_dir/etc/cosmos/repository.json" "$source_revision" <<'PYTHON'
