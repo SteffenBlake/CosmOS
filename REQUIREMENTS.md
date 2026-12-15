@@ -514,7 +514,7 @@
 - [x] Build kernel Debian packages from the kernel submodule.
 - [x] Build configuration TUI Debian packages.
 - [x] Build Neovim Debian packages from its upstream submodule.
-- [x] Build complete Codex Debian packages from its upstream submodule.
+- [x] Package pinned official Codex ARM64 releases as Debian packages.
 - [x] Build Discordo Debian packages from its upstream submodule.
 - [x] Publish application packages through the CosmOS APT repository.
 - [x] Publish kernel packages through the CosmOS APT repository.

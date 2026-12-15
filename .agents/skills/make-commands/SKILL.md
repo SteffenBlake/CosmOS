@@ -20,7 +20,7 @@ make release-base — Archive provisioned base and installer tools for CI.
 make assemble-release — Assemble transferred base, kernel/boot, and TUI packages in a fresh checkout.
 make packages — Build kernel, config TUI, application Debian packages.
 make packages-kernel — Build kernel, boot support, and tracking packages.
-make packages-applications — Build pinned application sources into Debian packages; APPLICATION=codex selects one.
+make packages-applications — Package pinned sources and the official Codex runtime; APPLICATION=codex selects one.
 make packages-setup — Package config TUI.
 make repository — Build packages and signed APT site in out/apt; SIGNING_HOME=… selects key directory.
 make builder — Build kernel/image Docker environment.

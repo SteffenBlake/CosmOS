@@ -1,9 +1,9 @@
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 ENV DEBIAN_FRONTEND=noninteractive
 RUN dpkg --add-architecture arm64 && apt-get update && apt-get install -y --no-install-recommends \
-    build-essential cmake ninja-build gettext unzip curl ca-certificates git python3 \
-    pkg-config libssl-dev libclang-dev clang protobuf-compiler golang-go \
+    build-essential cmake ninja-build gettext unzip zstd curl ca-certificates git python3 \
+    pkg-config libssl-dev golang-go \
     gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross \
-    luajit libluajit-5.1-dev libssl-dev:arm64 libasound2-dev:arm64 libopus-dev:arm64 \
+    luajit libluajit-5.1-dev libssl-dev:arm64 \
     zlib1g-dev:arm64 libcap-dev:arm64 libluajit-5.1-dev:arm64 && rm -rf /var/lib/apt/lists/*
 WORKDIR /work

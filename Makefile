@@ -130,7 +130,8 @@ build/.cosmos-applications-builder-ready: tools/build/Dockerfile.applications
 		-t cosmos-build-applications -f tools/build/Dockerfile.applications .
 	@touch $@
 
-$(APPLICATION_MANIFEST): FORCE tools/application_packages.py tools/packages.py tools/package_files.py \
+$(APPLICATION_MANIFEST): FORCE tools/application_packages.py tools/codex_release.py sources.lock.json \
+	tools/packages.py tools/package_files.py \
 	tools/build/packages-applications build/.cosmos-applications-builder-ready
 	./tools/build/run packages-applications $(if $(APPLICATION),--application "$(APPLICATION)")
 
