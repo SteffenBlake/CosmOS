@@ -24,8 +24,8 @@ def install_command(module, source, destination):
         temporary_path = Path(temporary.name)
     try:
         shutil.copyfile(source, temporary_path)
-        temporary_path.chmod(0o755)
         module.atomic_move(str(temporary_path), str(destination))
+        destination.chmod(0o755)
     finally:
         temporary_path.unlink(missing_ok=True)
 

@@ -43,6 +43,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 mkdir "$firmware_stage_directory/vendor" "$firmware_stage_directory/nvdata"
+udevadm wait /dev/disk/by-partlabel/vendor /dev/disk/by-partlabel/nvdata
 for partition in vendor nvdata; do
   source_device=/dev/disk/by-partlabel/$partition
   if ! [[ -b $source_device ]]; then

@@ -11,6 +11,7 @@ root=
 attempt=0
 while [ -z "$root" ] && [ "$attempt" -lt 50 ]; do
   for uevent in /sys/class/block/mmcblk0p*/uevent; do
+    [ -f "$uevent" ] || continue
     if $BB grep -q '^PARTNAME=linux$' "$uevent"; then
       [ -z "$root" ] || fail 'More than one internal partition is named linux'
       root=/dev/$($BB basename "$($BB dirname "$uevent")")

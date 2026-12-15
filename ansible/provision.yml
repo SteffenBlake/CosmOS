@@ -40,6 +40,7 @@
         - login
         - dbus-user-session
         - libpam-systemd
+        - libbpf1
         - libgl1-mesa-dri
         - libegl1
         - libgles2
