@@ -23,9 +23,19 @@
     mode: '0644'
   register: cosmos_archive_preference
 
+- name: Find downloaded package indexes
+  ansible.builtin.find:
+    paths: /var/lib/apt/lists
+    patterns: '*_Packages*'
+    file_type: file
+  register: cosmos_package_indexes
+  when: not cosmos_chroot | bool
+
 - name: Read package indexes after repository changes
   ansible.builtin.apt:
     update_cache: true
   when:
     - not cosmos_chroot | bool
-    - cosmos_archive_key.changed or cosmos_archive_source.changed or cosmos_archive_preference.changed
+    - >-
+      cosmos_package_indexes.matched == 0 or cosmos_archive_key.changed
+      or cosmos_archive_source.changed or cosmos_archive_preference.changed

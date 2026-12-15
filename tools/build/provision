@@ -53,7 +53,11 @@ chroot "${rootfs_dir}" ansible-playbook \
 chroot "${rootfs_dir}" systemctl --root=/ enable getty@tty1.service serial-getty@ttyGS0.service
 chroot "${rootfs_dir}" apt-get clean
 rm -rf "${rootfs_dir}/tmp/cosmos-bootstrap" "${rootfs_dir}/var/lib/apt/lists/"*
-rm -f "${rootfs_dir}/usr/sbin/policy-rc.d" "${rootfs_dir}/usr/bin/qemu-aarch64-static"
+rm -f \
+  "${rootfs_dir}/var/cache/apt/pkgcache.bin" \
+  "${rootfs_dir}/var/cache/apt/srcpkgcache.bin" \
+  "${rootfs_dir}/usr/sbin/policy-rc.d" \
+  "${rootfs_dir}/usr/bin/qemu-aarch64-static"
 cleanup
 mkdir -p out
 chroot "${rootfs_dir}" dpkg-query -W -f='${Package}\t${Version}\n' > out/packages-arm64.lock
