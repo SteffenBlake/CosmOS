@@ -5,10 +5,6 @@ if ! test -s out/kernel/release; then
   echo 'Build the kernel first: make kernel' >&2
   exit 1
 fi
-if ! test -x out/wizard/cosmos-setup; then
-  echo 'Build the wizard first: make wizard' >&2
-  exit 1
-fi
 rootfs_dir=/work/build/rootfs
 source "${rootfs_dir}/etc/cosmos/account.env"
 install -m600 /dev/null "$rootfs_dir/etc/cosmos/image-build"

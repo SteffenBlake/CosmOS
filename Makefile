@@ -15,7 +15,8 @@ KERNEL_OUTPUTS := out/kernel/Image.gz out/kernel/mt6771-planet-cosmocom.dtb out/
 	out/kernel/.config out/kernel/System.map out/modules/.installed
 INITRAMFS_INPUTS := tools/build/initramfs system/init upstream/linux/usr/gen_init_cpio.c
 PROVISION_INPUTS := $(shell find ansible bin stow/kitty system/services packaging/apt \
-	upstream/pennyos/tools/rootfs/files -print) sources.lock.json tools/build/provision tools/build/stage-bootstrap-files
+	$(wildcard upstream/pennyos/tools/rootfs/files) -print) sources.lock.json \
+	tools/build/provision tools/build/stage-bootstrap-files
 ROOTFS_OUTPUTS := out/cosmos-rootfs.img out/packages-arm64.lock
 
 RADIO_INPUTS := tools/build/radio upstream/pennyos/tools/wmt/penny-wmtd.c
@@ -24,7 +25,8 @@ FILESYSTEM_TOOLS := out/filesystem-tools/e2fsck out/filesystem-tools/resize2fs
 
 .PHONY: clean help all build builder kernel wizard radio filesystem-tools bootstrap provision \
 	rootfs boot image validate check install deploy format-card burn-card burn-phone burn-linux compare release \
-	packages packages-kernel packages-applications packages-setup repository builder-applications FORCE
+	packages packages-kernel packages-applications packages-setup repository builder-applications \
+	release-base assemble-release compress-release FORCE
 help:
 	@echo 'make install       Select Android, Linux USB, or a desktop card reader; build and write its SD card.'
 	@echo 'make install DEFAULTS=1  Use default account settings and erase the sole target without prompts.'
@@ -102,19 +104,25 @@ provision: out/packages-arm64.lock
 
 out/packages-arm64.lock: $(PROVISION_INPUTS) .artifacts/image-account.json \
 	build/rootfs/.cosmos-bootstrap-complete build/.cosmos-builder-ready
+	@mkdir -p out
 	./tools/build/run provision
 
 packages: packages-kernel packages-applications packages-setup
 
 packages-kernel: out/kernel-packages.list
-out/kernel-packages.list: $(KERNEL_OUTPUTS) $(RADIO_OUTPUTS) out/build-version tools/packages.py tools/package_files.py \
-	$(wildcard packaging/kernel/*) tools/build/packages-kernel $(INITRAMFS_INPUTS) \
+out/kernel-packages.list: $(KERNEL_OUTPUTS) $(RADIO_OUTPUTS) out/build-version \
+	tools/packages.py tools/package_files.py $(wildcard packaging/kernel/*) tools/build/packages-kernel $(INITRAMFS_INPUTS) \
 	upstream/linux/LICENSES/preferred/GPL-2.0 \
 	bin/cosmos-wifi-init bin/cosmos-radio-firmware system/services/cosmos-wmt.service \
 	system/services/cosmos-wifi.service
 	./tools/build/run packages-kernel
 
-packages-applications: out/application-packages.list
+ifeq ($(APPLICATION),)
+APPLICATION_MANIFEST := out/application-packages.list
+else
+APPLICATION_MANIFEST := out/application-$(APPLICATION)-packages.list
+endif
+packages-applications: $(APPLICATION_MANIFEST)
 builder-applications: build/.cosmos-applications-builder-ready
 build/.cosmos-applications-builder-ready: tools/build/Dockerfile.applications
 	@mkdir -p build
@@ -122,9 +130,9 @@ build/.cosmos-applications-builder-ready: tools/build/Dockerfile.applications
 		-t cosmos-build-applications -f tools/build/Dockerfile.applications .
 	@touch $@
 
-out/application-packages.list: FORCE tools/application_packages.py tools/packages.py tools/package_files.py \
+$(APPLICATION_MANIFEST): FORCE tools/application_packages.py tools/packages.py tools/package_files.py \
 	tools/build/packages-applications build/.cosmos-applications-builder-ready
-	./tools/build/run packages-applications
+	./tools/build/run packages-applications $(if $(APPLICATION),--application "$(APPLICATION)")
 
 packages-setup: out/setup-packages.list
 out/setup-packages.list: out/wizard/cosmos-setup out/build-version tools/packages.py tools/package_files.py \
@@ -156,10 +164,23 @@ $(IMAGE): $(FILESYSTEM_TOOLS) $(ROOTFS_OUTPUTS) $(KERNEL_OUTPUTS) out/cosmos-boo
 	out/build-version
 	./tools/build/run image
 
+# CI transfers the provisioned filesystem separately from compiled packages.
+release-base: provision filesystem-tools
+	./tools/build/run export-base
+
+assemble-release: builder
+	./tools/build/run import-base
+	./tools/build/run rootfs
+	./tools/build/run image
+	$(MAKE) compress-release
+
 release: image
 	$(MAKE) $(RELEASE_IMAGE) out/SHA256SUMS
 
 $(RELEASE_IMAGE) out/SHA256SUMS &: $(IMAGE)
+	$(MAKE) compress-release
+
+compress-release:
 	xz -T2 -k -f "$(IMAGE)"
 	cd out && sha256sum "$(notdir $(RELEASE_IMAGE))" > SHA256SUMS
 

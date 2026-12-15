@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd /work
+mkdir -p out
+tar --numeric-owner --acls --xattrs --xattrs-include='*' --sparse -I 'zstd -T2 -3' -cf out/release-base.tar.zst \
+  build/rootfs out/packages-arm64.lock out/filesystem-tools
+chown "$(stat -c '%u:%g' /work)" out/release-base.tar.zst

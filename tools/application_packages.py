@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Build ARM64 application packages from checked-out Git submodules."""
+import argparse
 from contextlib import contextmanager
 import hashlib
 import json
@@ -179,11 +180,16 @@ def prepare_build_directory(directory, fingerprint):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--application', choices=APPLICATIONS)
+    arguments = parser.parse_args()
+    applications = (arguments.application,) if arguments.application else APPLICATIONS
     output = ROOT / 'out/packages'
-    packages = [build_application_package(name, output) for name in APPLICATIONS]
-    write_package_manifest('application', packages)
+    packages = [build_application_package(name, output) for name in applications]
+    manifest = f'application-{arguments.application}' if arguments.application else 'application'
+    write_package_manifest(manifest, packages)
     keep = set(packages)
-    for name in APPLICATIONS:
+    for name in applications:
         for package in output.glob(f'{name}_*_arm64.deb'):
             if package not in keep:
                 package.unlink()

@@ -15,9 +15,12 @@ make install — Select target, configure account, build, erase and write SD car
 make install DEFAULTS=1 — Use defaults; erase sole target without prompts.
 make deploy — Sync changed development files and Debian packages over USB; apply changed Ansible inputs; restart changed session.
 make release — Build image; write compressed image and SHA256SUMS under out/.
+make compress-release — Compress existing image; write SHA256SUMS.
+make release-base — Archive provisioned base and installer tools for CI.
+make assemble-release — Assemble transferred base, kernel/boot, and TUI packages in a fresh checkout.
 make packages — Build kernel, config TUI, application Debian packages.
 make packages-kernel — Build kernel, boot support, and tracking packages.
-make packages-applications — Build pinned application sources into Debian packages.
+make packages-applications — Build pinned application sources into Debian packages; APPLICATION=codex selects one.
 make packages-setup — Package config TUI.
 make repository — Build packages and signed APT site in out/apt; SIGNING_HOME=… selects key directory.
 make builder — Build kernel/image Docker environment.

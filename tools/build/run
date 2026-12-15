@@ -4,10 +4,10 @@ cd "$(dirname "$0")/../.."
 container_image=cosmos-build
 case "${1:-}" in
   kernel|radio|filesystem-tools|bootstrap|provision|rootfs|boot|image|validate) command=(bash "/work/tools/build/$1") ;;
-  packages-kernel|packages-setup) command=(bash "/work/tools/build/$1") ;;
+  packages-kernel|packages-setup|export-base|import-base) command=(bash "/work/tools/build/$1") ;;
   packages-applications)
     container_image=cosmos-build-applications
-    command=(bash /work/tools/build/packages-applications) ;;
+    command=(bash /work/tools/build/packages-applications "${@:2}") ;;
   wizard)
     sdk_digest=6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d
     container_image="mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:$sdk_digest"
@@ -16,7 +16,8 @@ case "${1:-}" in
   *)
     printf '%s\n' \
       'Expected kernel, radio, filesystem-tools, wizard, bootstrap, provision,' \
-      'rootfs, boot, image, validate, packages-kernel, packages-applications, packages-setup, or check.' >&2
+      'rootfs, boot, image, validate, packages-kernel, packages-applications, packages-setup,' \
+      'export-base, import-base, or check.' >&2
     exit 2
     ;;
 esac
@@ -36,6 +37,9 @@ if [[ $1 == packages-applications ]]; then
   application_builder=$(docker image inspect --format '{{.Id}}' "$container_image")
   container_arguments+=(-e "COSMOS_APPLICATION_BUILDER=$application_builder")
   container_arguments+=(-v "$PWD/upstream:/work/upstream:ro")
+fi
+if [[ $1 == export-base || $1 == import-base ]]; then
+  container_arguments+=(--user 0:0)
 fi
 if [[ $1 == provision || $1 == rootfs || $1 == bootstrap ]]; then
   container_arguments=(
