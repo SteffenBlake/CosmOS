@@ -23,7 +23,7 @@ def build_boot_image(kernel, device_tree, initramfs, output, mkbootimg):
                 '--cmdline',
                 'bootopt=64S3,32N2,64N2 console=ttyGS0,115200 console=tty0 '
                 'fbcon=rotate:3,font:COSMOS24x48,padding:1 slub_debug=- panic=10 '
-                'loglevel=8 regulator_ignore_unused vt.global_cursor_default=0',
+                'loglevel=4 regulator_ignore_unused vt.global_cursor_default=0',
                 '--output', str(output),
             ],
             check=True,

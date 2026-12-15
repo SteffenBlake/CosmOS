@@ -52,7 +52,7 @@ case "${1:-}" in
     done
     python3 - <<'PY'
 from pathlib import Path
-calibration = Path('/opt/pennyos/conn/nvram/WIFI').read_bytes()
+calibration = Path('/var/lib/cosmos/radio/WIFI').read_bytes()
 if len(calibration) != 1024:
     raise SystemExit('Wi-Fi calibration must contain exactly 1024 bytes.')
 payload = b'WR-BUF:NVRAM' + calibration

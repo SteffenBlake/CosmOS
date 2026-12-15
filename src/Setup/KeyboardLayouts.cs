@@ -8,7 +8,8 @@ public static class KeyboardLayouts
     {
         var choices = new List<KeyboardLayout>
         {
-            new("cosmos", "jp", "Japanese (Cosmo keyboard)")
+            new("cosmos", "jp", "Japanese (Cosmo keyboard, Latin)"),
+            new("cosmos", "jp_kana", "Japanese (Cosmo keyboard, Kana)")
         };
         var section = "";
         foreach (var line in File.ReadLines("/usr/share/X11/xkb/rules/base.lst"))

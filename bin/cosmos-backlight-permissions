@@ -1,0 +1,10 @@
+#!/bin/sh
+# Allow the video group to control backlights and LED brightness.
+set -eu
+device_directory=/sys$1
+for attribute in brightness multi_intensity; do
+    attribute_path=$device_directory/$attribute
+    [ -f "$attribute_path" ] || continue
+    chgrp video "$attribute_path"
+    chmod g+w "$attribute_path"
+done

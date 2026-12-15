@@ -14,12 +14,12 @@ RELEASE_IMAGE := $(IMAGE).xz
 KERNEL_OUTPUTS := out/kernel/Image.gz out/kernel/mt6771-planet-cosmocom.dtb out/kernel/release \
 	out/kernel/.config out/kernel/System.map out/modules/.installed
 INITRAMFS_INPUTS := tools/build/initramfs system/init upstream/linux/usr/gen_init_cpio.c
-PROVISION_INPUTS := $(shell find ansible bin stow/kitty system/services packaging/apt \
-	$(wildcard upstream/pennyos/tools/rootfs/files) -print) sources.lock.json \
+PROVISION_INPUTS := $(shell find ansible bin LICENSES stow/kitty system/services system/keyboard system/udev \
+	packaging/apt -print) sources.lock.json \
 	tools/build/provision tools/build/stage-bootstrap-files
 ROOTFS_OUTPUTS := out/cosmos-rootfs.img out/packages-arm64.lock
 
-RADIO_INPUTS := tools/build/radio upstream/pennyos/tools/wmt/penny-wmtd.c
+RADIO_INPUTS := tools/build/radio src/Radio/cosmos-wmtd.c
 RADIO_OUTPUTS := out/radio/cosmos-wmtd out/radio/release
 FILESYSTEM_TOOLS := out/filesystem-tools/e2fsck out/filesystem-tools/resize2fs
 
@@ -112,7 +112,8 @@ packages: packages-kernel packages-applications packages-setup
 packages-kernel: out/kernel-packages.list
 out/kernel-packages.list: $(KERNEL_OUTPUTS) $(RADIO_OUTPUTS) out/build-version \
 	tools/packages.py tools/package_files.py $(wildcard packaging/kernel/*) tools/build/packages-kernel $(INITRAMFS_INPUTS) \
-	upstream/linux/LICENSES/preferred/GPL-2.0 \
+	upstream/linux/LICENSES/preferred/GPL-2.0 LICENSE src/Radio/PROTOCOL.json \
+	$(shell find upstream/mkbootimg -name "*.py") LICENSES/Apache-2.0 \
 	bin/cosmos-wifi-init bin/cosmos-radio-firmware system/services/cosmos-wmt.service \
 	system/services/cosmos-wifi.service
 	./tools/build/run packages-kernel
@@ -155,7 +156,7 @@ compare: kernel
 
 boot: out/cosmos-boot.img
 out/cosmos-boot.img: $(KERNEL_OUTPUTS) $(INITRAMFS_INPUTS) tools/build/boot \
-	packaging/kernel/build-boot.py upstream/pennyos/tools/kbuild/mkbootimg.py
+	packaging/kernel/build-boot.py $(shell find upstream/mkbootimg -name "*.py")
 	./tools/build/run boot
 
 image: $(IMAGE)

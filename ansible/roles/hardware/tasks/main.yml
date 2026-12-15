@@ -1,28 +1,47 @@
 ---
-- name: Install the Japanese Cosmo keyboard mapping
+- name: Install OEM-derived Cosmo keyboard mappings
   ansible.builtin.copy:
-    src: '{{ cosmos_repo }}/upstream/pennyos/tools/rootfs/files/xkb/cosmo'
+    src: '{{ cosmos_repo }}/system/keyboard/cosmos'
     dest: /usr/share/X11/xkb/symbols/cosmos
     remote_src: true
     mode: '0644'
   register: cosmos_keyboard_symbols
 
+- name: Create keyboard attribution directory
+  ansible.builtin.file:
+    path: /usr/share/doc/cosmos-keyboard
+    state: directory
+    mode: '0755'
+
+- name: Install keyboard license and source attribution
+  ansible.builtin.copy:
+    src: '{{ cosmos_repo }}/{{ item.source }}'
+    dest: '/usr/share/doc/cosmos-keyboard/{{ item.name }}'
+    remote_src: true
+    mode: '0644'
+  loop:
+    - {source: LICENSES/Apache-2.0, name: LICENSE}
+    - {source: system/keyboard/SOURCES.json, name: SOURCES.json}
+
 - name: Install charger and backlight device rules
   ansible.builtin.copy:
-    src: '{{ cosmos_repo }}/upstream/pennyos/tools/rootfs/files/{{ item }}'
+    src: '{{ cosmos_repo }}/system/udev/{{ item }}'
     dest: '/etc/udev/rules.d/{{ item }}'
     remote_src: true
     mode: '0644'
   loop:
-    - 90-pennyos-backlight.rules
-    - 91-pennyos-charger.rules
+    - 90-cosmos-backlight.rules
+    - 91-cosmos-charger.rules
 
-- name: Install the charger setup helper
+- name: Install charger and backlight helpers
   ansible.builtin.copy:
-    src: '{{ cosmos_repo }}/upstream/pennyos/tools/rootfs/files/penny-charge-setup'
-    dest: /usr/local/bin/penny-charge-setup
+    src: '{{ cosmos_repo }}/bin/{{ item }}'
+    dest: '/usr/libexec/{{ item }}'
     remote_src: true
     mode: '0755'
+  loop:
+    - cosmos-charge-setup
+    - cosmos-backlight-permissions
 
 - name: Create system configuration directories
   ansible.builtin.file:

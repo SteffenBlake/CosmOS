@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2014 The Android Open Source Project
+// Character assignments: Planet Keyboard APK, res/raw/keyboard_layout_japanese{_eng,}_gemini.kcm.
+// Source details and hashes: system/keyboard/SOURCES.json.
+
+partial hidden modifier_keys
+xkb_symbols "controls" {
+    key <LWIN> { [ ISO_Level3_Shift ] };
+    modifier_map Mod5 { <LWIN> };
+    key <LALT> { [ Super_L ] };
+    modifier_map Mod4 { <LALT> };
+    key.type[Group1] = "FOUR_LEVEL";
+    key <ESC>  { [ Escape, Escape ] };
+    key <BKSP> { [ BackSpace, Delete, Delete, Delete ] };
+    key <TAB>  { [ Tab, ISO_Left_Tab, Caps_Lock, Caps_Lock ] };
+    key <LEFT> { [ Left, Left, Home, Home ] };
+    key <RGHT> { [ Right, Right, End, End ] };
+    key <UP>   { [ Up, Up, Prior, Prior ] };
+    key <DOWN> { [ Down, Down, Next, Next ] };
+};
+
+default partial alphanumeric_keys modifier_keys
+xkb_symbols "jp" {
+    include "us(basic)"
+    include "cosmos(controls)"
+    name[Group1] = "Cosmo Japanese (Latin)";
+    key.type[Group1] = "FOUR_LEVEL_SEMIALPHABETIC";
+    key <AE01> { [ 1, exclam, bar, bar ] };
+    key <AE02> { [ 2, quotedbl, grave, grave ] };
+    key <AE03> { [ 3, numbersign, backslash, backslash ] };
+    key <AE04> { [ 4, dollar, yen, yen ] };
+    key <AE05> { [ 5, percent, less, less ] };
+    key <AE06> { [ 6, ampersand, greater, greater ] };
+    key <AE07> { [ 7, apostrophe, bracketleft, braceleft ] };
+    key <AE08> { [ 8, parenleft, bracketright, braceright ] };
+    key <AE09> { [ 9, parenright, U307B, U307B ] };
+    key <AE10> { [ 0, asciitilde, U3078, prolongedsound ] };
+    key <AD01> { [ q, Q, q, Q ] };
+    key <AD02> { [ w, W, w, W ] };
+    key <AD03> { [ e, E, e, E ] };
+    key <AD04> { [ r, R, r, R ] };
+    key <AD05> { [ t, T, t, T ] };
+    key <AD06> { [ y, Y, slash, slash ] };
+    key <AD07> { [ u, U, u, U ] };
+    key <AD08> { [ i, I, equal, equal ] };
+    key <AD09> { [ o, O, U3099, U3099 ] };
+    key <AD10> { [ p, P, U309A, U309A ] };
+    key <AC01> { [ a, A, a, A ] };
+    key <AC02> { [ s, S, s, S ] };
+    key <AC03> { [ d, D, d, D ] };
+    key <AC04> { [ f, F, f, F ] };
+    key <AC05> { [ g, G, g, G ] };
+    key <AC06> { [ h, H, underscore, underscore ] };
+    key <AC07> { [ j, J, at, at ] };
+    key <AC08> { [ k, K, question, question ] };
+    key <AC09> { [ l, L, semicolon, semicolon ] };
+    key <AB01> { [ z, Z, asciicircum, asciicircum ] };
+    key <AB02> { [ x, X, x, X ] };
+    key <AB03> { [ c, C, c, C ] };
+    key <AB04> { [ v, V, v, V ] };
+    key <AB05> { [ b, B, b, B ] };
+    key <AB06> { [ n, N, n, N ] };
+    key <AB07> { [ m, M, U306C, U306C ] };
+    key <AC11> { [ colon, asterisk, colon, asterisk ] };
+    key <AB08> { [ comma, minus, comma, minus ] };
+    key <AB09> { [ period, plus, U308D, U308D ] };
+    // System shortcuts occupy Fn combinations without OEM character assignments.
+    key <AD01> { [ NoSymbol, NoSymbol, Zenkaku_Hankaku, Zenkaku_Hankaku ] };
+    key <AD02> { [ NoSymbol, NoSymbol, XF86AudioPrev, XF86AudioPrev ] };
+    key <AD03> { [ NoSymbol, NoSymbol, XF86AudioNext, XF86AudioNext ] };
+    key <AD05> { [ NoSymbol, NoSymbol, XF86AudioMicMute, XF86AudioMicMute ] };
+    key <AC02> { [ NoSymbol, NoSymbol, XF86AudioPlay, XF86AudioPlay ] };
+    key <AB02> { [ NoSymbol, NoSymbol, XF86AudioMute, XF86AudioMute ] };
+    key <AB03> { [ NoSymbol, NoSymbol, XF86AudioLowerVolume, XF86AudioLowerVolume ] };
+    key <AB04> { [ NoSymbol, NoSymbol, XF86AudioRaiseVolume, XF86AudioRaiseVolume ] };
+    key <AB05> { [ NoSymbol, NoSymbol, XF86MonBrightnessDown, XF86KbdBrightnessDown ] };
+    key <AB06> { [ NoSymbol, NoSymbol, XF86MonBrightnessUp, XF86KbdBrightnessUp ] };
+};
+
+partial alphanumeric_keys modifier_keys
+xkb_symbols "jp_kana" {
+    include "us(basic)"
+    include "cosmos(controls)"
+    name[Group1] = "Cosmo Japanese (Kana)";
+    key.type[Group1] = "FOUR_LEVEL_SEMIALPHABETIC";
+    key <AE01> { [ U306C, exclam, bar, bar ] };
+    key <AE02> { [ U3075, quotedbl, grave, grave ] };
+    key <AE03> { [ U3042, numbersign, backslash, backslash ] };
+    key <AE04> { [ U3046, dollar, yen, yen ] };
+    key <AE05> { [ U3048, percent, less, less ] };
+    key <AE06> { [ U304A, ampersand, greater, greater ] };
+    key <AE07> { [ U3084, apostrophe, bracketleft, braceleft ] };
+    key <AE08> { [ U3086, parenleft, bracketright, braceright ] };
+    key <AE09> { [ U3088, parenright, U307B, U307B ] };
+    key <AE10> { [ U308F, U3092, U3078, prolongedsound ] };
+    key <AD01> { [ U305F, U305F, U305F, U305F ] };
+    key <AD02> { [ U3066, U3066, U3066, U3066 ] };
+    key <AD03> { [ U3044, U3043, U3044, U3043 ] };
+    key <AD04> { [ U3059, U3059, U3059, U3059 ] };
+    key <AD05> { [ U304B, U304B, U304B, U304B ] };
+    key <AD06> { [ U3093, U3093, slash, slash ] };
+    key <AD07> { [ U306A, U306A, U306A, U306A ] };
+    key <AD08> { [ U306B, U306B, equal, equal ] };
+    key <AD09> { [ U3089, kana_openingbracket, voicedsound, voicedsound ] };
+    key <AD10> { [ U305B, kana_closingbracket, semivoicedsound, semivoicedsound ] };
+    key <AC01> { [ U3061, U3061, U3061, U3061 ] };
+    key <AC02> { [ U3068, U3068, U3068, U3068 ] };
+    key <AC03> { [ U3057, U3057, U3057, U3057 ] };
+    key <AC04> { [ U306F, U306F, U306F, U306F ] };
+    key <AC05> { [ U304D, U304D, U304D, U304D ] };
+    key <AC06> { [ U304F, U304F, underscore, underscore ] };
+    key <AC07> { [ U307E, U307E, at, at ] };
+    key <AC08> { [ U306E, U306E, question, question ] };
+    key <AC09> { [ U308A, U3051, semicolon, semicolon ] };
+    key <AB01> { [ U3064, U3063, asciicircum, asciicircum ] };
+    key <AB02> { [ U3055, U3055, U3055, U3055 ] };
+    key <AB03> { [ U305D, U305D, U305D, U305D ] };
+    key <AB04> { [ U3072, U3072, U3072, U3072 ] };
+    key <AB05> { [ U3053, U3053, U3053, U3053 ] };
+    key <AB06> { [ U307F, U307F, U307F, U307F ] };
+    key <AB07> { [ U3082, kana_conjunctive, U3081, U3081 ] };
+    key <AC11> { [ U308C, U3080, U308C, U3080 ] };
+    key <AB08> { [ U306D, kana_comma, U306D, kana_comma ] };
+    key <AB09> { [ U308B, kana_fullstop, U308D, U308D ] };
+};

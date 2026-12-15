@@ -1,0 +1,1 @@
+ACTION=="add", SUBSYSTEM=="backlight|leds", RUN+="/usr/libexec/cosmos-backlight-permissions %p"

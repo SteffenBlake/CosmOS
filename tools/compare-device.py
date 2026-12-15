@@ -18,7 +18,7 @@ def main():
         [
             'docker', 'run', '--rm', '--user', f'{os.getuid()}:{os.getgid()}',
             '-v', f'{repository}:/work:ro', '-w', '/work', 'cosmos-build',
-            'python3', 'upstream/pennyos/tools/check-lk-dtb.py',
+            'python3', 'tools/boot_compatibility.py',
             'out/kernel/mt6771-planet-cosmocom.dtb',
             str(DEVICE_ARTIFACTS / 'dtbo.img'), str(DEVICE_ARTIFACTS / 'live.dts'),
         ],

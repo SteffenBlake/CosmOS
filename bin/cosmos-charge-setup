@@ -1,0 +1,37 @@
+#!/bin/sh
+# Follow the USB-C supply's negotiated current within the Cosmo's charging limits.
+set -eu
+charger=/sys/class/power_supply/mt6370-charger
+[ -d "$charger" ] || exit 0
+available_microamps=500000
+for supply in /sys/class/power_supply/tcpm-source-psy-*; do
+    [ -r "$supply/online" ] && [ -r "$supply/current_max" ] || continue
+    [ "$(cat "$supply/online")" = 1 ] || continue
+    negotiated_microamps=$(cat "$supply/current_max")
+    case "$negotiated_microamps" in
+        ''|*[!0-9]*) continue ;;
+    esac
+    if [ "$negotiated_microamps" -gt "$available_microamps" ]; then
+        available_microamps=$negotiated_microamps
+    fi
+done
+if [ "$available_microamps" -gt 1500000 ]; then
+    available_microamps=1500000
+fi
+changed=false
+set_charger_limit() {
+    attribute=$1
+    desired_value=$2
+    if [ "$(cat "$charger/$attribute")" = "$desired_value" ]; then
+        return
+    fi
+    printf '%s\n' "$desired_value" > "$charger/$attribute"
+    changed=true
+}
+# Android's 5 V input configuration uses a 4.6 V minimum input voltage.
+set_charger_limit input_voltage_limit 4600000
+set_charger_limit input_current_limit "$available_microamps"
+set_charger_limit constant_charge_current "$available_microamps"
+if [ "$changed" = true ]; then
+    logger -t cosmos-charge "Charging current: $((available_microamps / 1000)) mA; input minimum: 4600 mV"
+fi

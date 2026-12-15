@@ -74,7 +74,15 @@ def stage_kernel_support(stage):
     for name in ('build-boot.py', 'install-boot.py'):
         copy_file(ROOT / 'packaging/kernel' / name, stage, 'usr/lib/cosmos/kernel/' + name, 0o755)
     copy_file(
-        ROOT / 'upstream/pennyos/tools/kbuild/mkbootimg.py', stage, 'usr/lib/cosmos/kernel/mkbootimg.py',
+        ROOT / 'upstream/mkbootimg/mkbootimg.py', stage, 'usr/lib/cosmos/kernel/mkbootimg.py',
+    )
+    copy_file(
+        ROOT / 'upstream/mkbootimg/gki/generate_gki_certificate.py', stage,
+        'usr/lib/cosmos/kernel/gki/generate_gki_certificate.py',
+    )
+    copy_file(
+        ROOT / 'LICENSES/Apache-2.0', stage,
+        'usr/share/doc/cosmos-kernel-support/mkbootimg.Apache-2.0',
     )
     copy_file(ROOT / 'packaging/kernel/zz-cosmos-boot', stage, 'etc/kernel/postinst.d/zz-cosmos-boot', 0o755)
     for name in ('cosmos-wifi-init', 'cosmos-radio-firmware'):
@@ -119,6 +127,8 @@ def stage_kernel_image(stage, release):
     modules = stage / 'lib/modules' / release
     shutil.copytree(ROOT / 'out/modules/lib/modules' / release, modules)
     copy_file(ROOT / 'out/radio/cosmos-wmtd', stage, f'usr/lib/cosmos/kernel/{release}/cosmos-wmtd', 0o755)
+    copy_file(ROOT / 'LICENSE', stage, f'usr/share/doc/linux-image-{release}/cosmos-wmtd.MIT')
+    copy_file(ROOT / 'src/Radio/PROTOCOL.json', stage, f'usr/share/doc/linux-image-{release}/cosmos-wmtd-protocol.json')
     copy_file(ROOT / 'out/radio/release', stage, f'usr/lib/cosmos/kernel/{release}/radio-release')
     subprocess.run(['depmod', '-b', str(stage), release], check=True)
     postinst = (

@@ -4,6 +4,6 @@ cd /work
 mkdir -p out/radio
 helper=$(mktemp /work/out/radio/cosmos-wmtd.XXXXXX)
 trap 'rm -f "$helper"' EXIT
-aarch64-linux-gnu-gcc -O2 -Wall -o "$helper" upstream/pennyos/tools/wmt/penny-wmtd.c
+aarch64-linux-gnu-gcc -std=c11 -O2 -Wall -Wextra -Werror -o "$helper" src/Radio/cosmos-wmtd.c
 cmp -s "$helper" out/radio/cosmos-wmtd || install -m755 "$helper" out/radio/cosmos-wmtd
 cmp -s out/kernel/release out/radio/release || cp out/kernel/release out/radio/release

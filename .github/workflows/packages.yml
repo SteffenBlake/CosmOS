@@ -87,7 +87,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Check out kernel and build helpers
-        run: git submodule update --init --recursive upstream/linux upstream/pennyos
+        run: git submodule update --init --recursive upstream/linux upstream/mkbootimg
       - name: Build kernel packages and boot image
         run: make packages-kernel boot
       - name: Transfer kernel packages and boot image
@@ -142,8 +142,6 @@ jobs:
           ref: ${{ env.RELEASE_TAG }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Check out base-system helpers
-        run: git submodule update --init upstream/pennyos
       - name: Build base system and installer tools
         run: make -j2 release-base
       - name: Transfer base system

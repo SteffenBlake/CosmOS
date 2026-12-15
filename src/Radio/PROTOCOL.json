@@ -1,0 +1,12 @@
+{
+  "protocol_repository": "https://github.com/MotorolaMobilityLLC/vendor-mediatek-kernel_modules-connectivity-common",
+  "integration_revision": "5d506342a3173397d838c2361e5bd5390ebc39ac",
+  "interface_files": [
+    "common_detect/wmt_detect.h",
+    "common_main/linux/wmt_dev.c",
+    "common_main/core/include/wmt_lib.h",
+    "common_main/core/include/wmt_core.h"
+  ],
+  "implementation": "CosmOS userspace implementation of the MT6771 BTIF driver interface; built for Debian.",
+  "integration_repository": "https://github.com/SteffenBlake/mediatek-connectivity-common-cosmo-communicator"
+}

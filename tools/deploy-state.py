@@ -12,7 +12,7 @@ from package_files import file_identity
 
 STATE = Path('/var/lib/cosmos/deploy.json')
 MANAGED_DIRECTORIES = (
-    'ansible', 'bin', 'stow', 'system/services', 'packaging/apt', 'upstream/pennyos/tools/rootfs/files',
+    'ansible', 'bin', 'LICENSES', 'stow', 'system/services', 'system/keyboard', 'system/udev', 'packaging/apt',
 )
 MANAGED_FILES = ('sources.lock.json', 'tools/log-output.py')
 

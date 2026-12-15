@@ -8,7 +8,7 @@ configuration_directory="$rootfs_dir/home/$cosmos_user/CosmOS/stow"
 rm -rf "$bootstrap_directory"
 mkdir -p "$bootstrap_directory" "$configuration_directory" "$rootfs_dir/var/lib/cosmos"
 # Image provisioning reads these files; Kitty's Stow source remains available after packaging.
-tar -cf - ansible bin packaging/apt sources.lock.json system/services upstream/pennyos/tools/rootfs/files \
+tar -cf - ansible bin LICENSES packaging/apt sources.lock.json system/services system/keyboard system/udev \
   | tar -C "$bootstrap_directory" -xf -
 cp -a stow/kitty "$configuration_directory/"
 touch "$rootfs_dir/var/lib/cosmos/repository-pending"

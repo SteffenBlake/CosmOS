@@ -2,7 +2,7 @@
 # Install this phone's radio firmware before starting the internal radio.
 set -euo pipefail
 firmware_files=(WIFI_RAM_CODE_6759 ROMv4_be_patch_1_0_hdr.bin ROMv4_be_patch_1_1_hdr.bin WMT_SOC.cfg)
-calibration_path=/opt/pennyos/conn/nvram/WIFI
+calibration_path=/var/lib/cosmos/radio/WIFI
 
 firmware_is_installed() {
   local name

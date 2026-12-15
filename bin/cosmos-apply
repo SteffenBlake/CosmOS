@@ -52,7 +52,6 @@ def download_initial_repository(log, account):
         ['config', 'remote.origin.url', source['url']],
         ['fetch', '--depth', '1', 'origin', source['commit']],
         ['checkout', '--force', '--detach', 'FETCH_HEAD'],
-        ['submodule', 'update', '--init', '--depth', '1', 'upstream/pennyos'],
     ]:
         run_logged_command(log, git_command + arguments)
     pending.unlink()

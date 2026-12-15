@@ -6,4 +6,4 @@ bash tools/build/initramfs
 python3 packaging/kernel/build-boot.py \
   --kernel out/kernel/Image.gz --dtb out/kernel/mt6771-planet-cosmocom.dtb \
   --initramfs build/initramfs/ramdisk.gz --output out/cosmos-boot.img \
-  --mkbootimg upstream/pennyos/tools/kbuild/mkbootimg.py
+  --mkbootimg upstream/mkbootimg/mkbootimg.py

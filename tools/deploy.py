@@ -82,16 +82,12 @@ def prepare_network(console, port):
 
 def repository_files():
     directories = [
-        'ansible', 'bin', 'stow', 'system/services', 'packaging/apt',
+        'ansible', 'bin', 'LICENSES', 'stow', 'system/services', 'system/keyboard', 'system/udev', 'packaging/apt',
         'sources.lock.json', 'tools/log-output.py',
     ]
     listed = subprocess.check_output(
         ['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', *directories],
     ).decode().split('\0')
-    upstream = subprocess.check_output(
-        ['git', '-C', 'upstream/pennyos', 'ls-files', '-z', '--', 'tools/rootfs/files'],
-    ).decode().split('\0')
-    listed += ['upstream/pennyos/' + name for name in upstream if name]
     return {
         name: file_identity(Path(name)) for name in sorted(set(listed))
         if name and (Path(name).is_file() or Path(name).is_symlink())

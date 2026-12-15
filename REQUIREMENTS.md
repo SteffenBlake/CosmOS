@@ -6,7 +6,7 @@
 
 - [x] Maintain CosmOS at https://github.com/SteffenBlake/CosmOS.
 - [x] Use SHA-1 Git repositories for CosmOS and its wiki.
-- [x] Include PennyOS as a pinned Git submodule.
+- [x] Pin original upstream build tools as Git submodules.
 - [x] Include the wiki as a Git submodule.
 - [x] Maintain device support in the linux-cosmo-communicator submodule.
 - [x] Have the kernel repository own its driver submodules and build references.
@@ -47,7 +47,7 @@
 
 ## OS & Configuration Management
 
-- [x] Base the OS on Debian ARM64 with PennyOS device support.
+- [x] Base the OS on Debian ARM64 with Cosmo Communicator hardware support.
 - [x] Use Ansible for declarative system provisioning.
 - [x] Keep repeated configuration applies fast and idempotent.
 - [x] Manage application configurations through GNU Stow.

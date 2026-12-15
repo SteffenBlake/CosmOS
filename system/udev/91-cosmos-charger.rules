@@ -1,0 +1,2 @@
+ACTION=="add|change", SUBSYSTEM=="power_supply", KERNEL=="mt6370-charger", RUN+="/usr/libexec/cosmos-charge-setup"
+ACTION=="add|change", SUBSYSTEM=="power_supply", KERNEL=="tcpm-source-psy-*", RUN+="/usr/libexec/cosmos-charge-setup"
